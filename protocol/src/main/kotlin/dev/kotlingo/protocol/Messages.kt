@@ -1,0 +1,86 @@
+package dev.kotlingo.protocol
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Phone → dev server. */
+@Serializable
+sealed interface ClientMessage {
+
+    /** First message on every connection. */
+    @Serializable
+    @SerialName("hello")
+    data class Hello(
+        val protocolVersion: Int,
+        /** Identifies the libraries built into this shell; loaded code must be compiled against the same set. */
+        val runtimeId: String,
+        val device: String,
+    ) : ClientMessage
+
+    /** The loaded app crashed the shell; sent on the next connection so the PC terminal shows it. */
+    @Serializable
+    @SerialName("crash")
+    data class Crash(val stackTrace: String) : ClientMessage
+}
+
+/** Dev server → phone. */
+@Serializable
+sealed interface ServerMessage {
+
+    @Serializable
+    @SerialName("welcome")
+    data class Welcome(val projectName: String) : ServerMessage
+
+    /** The server cannot serve this shell; the phone stops reconnecting and shows [reason]. */
+    @Serializable
+    @SerialName("rejected")
+    data class Rejected(val reason: String) : ServerMessage
+
+    @Serializable
+    @SerialName("building")
+    data object Building : ServerMessage
+
+    /**
+     * A new build of the app. Each part is fetched from [partPath] of its hash, unless the phone
+     * already has it: editing code leaves the resources part, and its hash, unchanged.
+     */
+    @Serializable
+    @SerialName("bundle")
+    data class BundleReady(val id: String, val parts: List<BundlePart>, val buildMillis: Long) : ServerMessage
+
+    @Serializable
+    @SerialName("buildFailed")
+    data class BuildFailed(val diagnostics: List<Diagnostic>) : ServerMessage
+}
+
+@Serializable
+data class BundlePart(val kind: PartKind, val hash: String, val sizeBytes: Int)
+
+@Serializable
+enum class PartKind {
+    /** The app's classes, as one DEX file. */
+    @SerialName("dex") Dex,
+
+    /** The app's compiled resources, as an APK-format resource table plus files. */
+    @SerialName("resources") Resources,
+}
+
+/** One compiler or tool error, with its place in the project's files when known. */
+@Serializable
+data class Diagnostic(
+    val message: String,
+    /** Path relative to the project root. */
+    val file: String? = null,
+    val line: Int? = null,
+    val column: Int? = null,
+) {
+    override fun toString(): String = buildString {
+        if (file != null) {
+            append(file)
+            if (line != null) append(':').append(line)
+            if (column != null) append(':').append(column)
+            append(": ")
+        }
+        append(message)
+    }
+}

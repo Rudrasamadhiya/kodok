@@ -1,0 +1,150 @@
+// Kotlin Go: asks a project's own Gradle build what it is made of, and builds its dev client.
+// Applied by `kotlingo start` as `gradlew -I <this file> kotlingoDevClient kotlingoModel`; the
+// project's files are never changed.
+//
+// Every Android module gets `kotlingoModel`, which compiles the module, writes
+// build/kotlingo/model.json and prints its path after KOTLINGO_MODEL. With -Pkotlingo.client=<aar>,
+// the app module's debug variant also carries the Kotlin Go client, and `kotlingoDevClient` builds its APK.
+
+import groovy.json.JsonOutput
+
+allprojects { project ->
+    project.plugins.withId('com.android.application') { kotlinGoModel(project, 'application') }
+    project.plugins.withId('com.android.library') { kotlinGoModel(project, 'library') }
+}
+
+/** Kotlin compiler plugins Kotlin Go brings its own copy of, by the Gradle plugin that applies them. */
+def kotlinPlugins(Project project) {
+    def found = []
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.compose')) found << 'compose'
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.serialization')) found << 'serialization'
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.parcelize') || project.plugins.hasPlugin('kotlin-parcelize')) found << 'parcelize'
+    found
+}
+
+/** Annotation processors run on this module: editing what they read needs Gradle, not Kotlin Go. */
+def annotationProcessing(Project project) {
+    project.plugins.hasPlugin('com.google.devtools.ksp') || project.plugins.hasPlugin('kotlin-kapt') ||
+        project.plugins.hasPlugin('org.jetbrains.kotlin.kapt')
+}
+
+void kotlinGoModel(Project project, String kind) {
+    def components = project.extensions.getByName('androidComponents')
+    // -Pkotlingo.variant=standardDebug picks a flavour; otherwise the first debug variant is used.
+    def wanted = project.findProperty('kotlingo.variant')
+    def clientAar = project.findProperty('kotlingo.client')
+    boolean chosen = false
+    components.onVariants(components.selector().withBuildType('debug')) { variant ->
+        if (chosen || (wanted != null && variant.name != wanted)) return
+        chosen = true
+        def capitalized = variant.name.capitalize()
+        def kotlinTaskName = "compile${capitalized}Kotlin"
+        def javaTaskName = "compile${capitalized}JavaWithJavac"
+
+        // Every Kotlin and Java folder, generated ones (KSP, Hilt, Room...) included.
+        def sources = project.files()
+        if (variant.sources.kotlin != null) sources.from(variant.sources.kotlin.all)
+        if (variant.sources.java != null) sources.from(variant.sources.java.all)
+        def resources = variant.sources.res?.all
+        def bootClasspath = components.sdkComponents.bootClasspath
+
+        def artifactType = { String name ->
+            Class.forName("com.android.build.api.artifact.SingleArtifact\$$name", true, variant.class.classLoader)
+                .getField('INSTANCE').get(null)
+        }
+        def manifest = kind == 'application' ? variant.artifacts.get(artifactType('MERGED_MANIFEST')) : null
+        def apkFolder = kind == 'application' ? variant.artifacts.get(artifactType('APK')) : null
+
+        if (kind == 'application' && clientAar != null) {
+            project.dependencies.add("${variant.name}Implementation", project.files(clientAar))
+            def manifestTask = project.tasks.register("kotlingo${capitalized}Manifest", KotlinGoManifestTask) {
+                port.set((project.findProperty('kotlingo.port') ?: '8081').toString())
+            }
+            variant.artifacts.use(manifestTask)
+                .wiredWithFiles({ it.mergedManifest }, { it.updatedManifest })
+                .toTransform(artifactType('MERGED_MANIFEST'))
+            project.tasks.register('kotlingoDevClient') { it.dependsOn("assemble${capitalized}") }
+        }
+
+        def output = project.layout.buildDirectory.file('kotlingo/model.json')
+        project.tasks.register('kotlingoModel') { task ->
+            // The model describes compiled code: an edit is compiled against these very classes.
+            task.dependsOn(project.tasks.matching { it.name == kotlinTaskName || it.name == javaTaskName })
+            if (resources != null) task.inputs.files(resources)
+            if (manifest != null) task.inputs.file(manifest)
+            task.outputs.upToDateWhen { false }
+            task.doLast {
+                def kotlinCompile = project.tasks.findByName(kotlinTaskName)
+                def javaCompile = project.tasks.findByName(javaTaskName)
+                def options = kotlinCompile?.compilerOptions
+                def boot = bootClasspath.get().collect { it.asFile.absolutePath }
+                def model = [
+                    path         : project.path,
+                    kind         : kind,
+                    variant      : variant.name,
+                    namespace    : variant.namespace.get(),
+                    applicationId: kind == 'application' ? variant.applicationId.get() : null,
+                    minSdk       : variant.minSdk.apiLevel,
+                    projectDir   : project.projectDir.absolutePath,
+                    buildDir     : project.layout.buildDirectory.get().asFile.absolutePath,
+                    sources      : sources.files.findAll { it.isDirectory() }*.absolutePath.sort(),
+                    // Lowest priority first, the order aapt2 overlays them in.
+                    resources    : resources == null ? [] :
+                        resources.get().reverse().collect { layer -> layer.collect { it.asFile.absolutePath }.findAll { new File(it).isDirectory() } }.findAll { !it.isEmpty() },
+                    bootClasspath: boot,
+                    // Exactly what Gradle compiled this module against: libraries, R classes, other modules.
+                    classpath    : kotlinCompile == null ? [] :
+                        kotlinCompile.libraries.files.collect { it.absolutePath }.findAll { !boot.contains(it) },
+                    // What Gradle compiled this module into.
+                    classes      : [kotlinCompile?.destinationDirectory, javaCompile?.destinationDirectory]
+                        .findAll { it != null }.collect { it.get().asFile.absolutePath },
+                    kotlin       : options == null ? null : [
+                        moduleName          : options.moduleName.getOrElse(project.name),
+                        jvmTarget           : options.jvmTarget.get().target,
+                        optIn               : options.optIn.get(),
+                        freeCompilerArgs    : options.freeCompilerArgs.get(),
+                        friendPaths         : kotlinCompile.friendPaths.files.collect { it.absolutePath },
+                        plugins             : kotlinPlugins(project),
+                        annotationProcessing: annotationProcessing(project),
+                    ],
+                    manifest     : manifest == null ? null : manifest.get().asFile.absolutePath,
+                    apkFolder    : apkFolder == null ? null : apkFolder.get().asFile.absolutePath,
+                ]
+                def file = output.get().asFile
+                file.parentFile.mkdirs()
+                file.text = JsonOutput.prettyPrint(JsonOutput.toJson(model))
+                println "KOTLINGO_MODEL ${file.absolutePath}"
+            }
+        }
+    }
+}
+
+/**
+ * Points the debug app's class loading at the Kotlin Go client and tells it the dev server's port.
+ * Only the dev client build gets this: the manifest in the project is untouched.
+ */
+abstract class KotlinGoManifestTask extends DefaultTask {
+    @InputFile abstract RegularFileProperty getMergedManifest()
+    @Input abstract Property<String> getPort()
+    @OutputFile abstract RegularFileProperty getUpdatedManifest()
+
+    @TaskAction
+    void rewrite() {
+        def factory = 'dev.kotlingo.client.KotlinGoComponentFactory'
+        def text = mergedManifest.get().asFile.text
+        def application = (text =~ /<application\b[^>]*>/)
+        if (!application.find()) throw new GradleException('Kotlin Go: no <application> in the merged manifest')
+        def tag = application.group()
+        def original = (tag =~ /android:appComponentFactory="([^"]*)"/)
+        // Kotlin Go's factory passes component creation on to AndroidX's, which most apps use; any
+        // other factory would silently stop doing its job, so it is refused.
+        if (original.find(0) && original.group(1) != 'androidx.core.app.CoreComponentFactory') {
+            throw new GradleException("Kotlin Go: the app sets its own android:appComponentFactory (${original.group(1)}), which the dev client cannot run alongside yet")
+        }
+        def newTag = original.find(0)
+            ? tag.replace(original.group(), "android:appComponentFactory=\"$factory\"")
+            : tag.replaceFirst(/<application\b/, "<application android:appComponentFactory=\"$factory\"")
+        def metaData = "\n        <meta-data android:name=\"dev.kotlingo.port\" android:value=\"${port.get()}\" />"
+        updatedManifest.get().asFile.text = text.replace(tag, newTag + metaData)
+    }
+}

@@ -1,0 +1,195 @@
+package dev.kotlingo.devserver.server
+
+import dev.kotlingo.devserver.Console
+import dev.kotlingo.devserver.build.BuildOutcome
+import dev.kotlingo.devserver.build.BuildPipeline
+import dev.kotlingo.devserver.build.Bundle
+import dev.kotlingo.devserver.project.Project
+import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.watch.SourceWatcher
+import dev.kotlingo.protocol.BundlePart
+import dev.kotlingo.protocol.ClientMessage
+import dev.kotlingo.protocol.Diagnostic
+import dev.kotlingo.protocol.PROTOCOL_VERSION
+import dev.kotlingo.protocol.ProtocolJson
+import dev.kotlingo.protocol.SOCKET_PATH
+import dev.kotlingo.protocol.ServerMessage
+import dev.kotlingo.protocol.partPath
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.install
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.plugins.compression.Compression
+import io.ktor.server.plugins.compression.gzip
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import io.ktor.server.websocket.DefaultWebSocketServerSession
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
+import io.ktor.websocket.readText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Watches the project, rebuilds on every save and serves the result:
+ * build events over a WebSocket, bundles over HTTP.
+ */
+class DevServer(
+    private val project: Project,
+    private val runtime: RuntimeManifest,
+    private val pipeline: BuildPipeline,
+    private val port: Int,
+) {
+    private sealed interface BuildState {
+        val message: ServerMessage
+
+        data object Building : BuildState {
+            override val message = ServerMessage.Building
+        }
+
+        class Ready(val bundle: Bundle, buildTime: Duration) : BuildState {
+            override val message = ServerMessage.BundleReady(
+                id = bundle.id,
+                parts = bundle.parts.map { BundlePart(it.kind, it.hash, it.bytes.size) },
+                buildMillis = buildTime.inWholeMilliseconds,
+            )
+        }
+
+        class Failed(errors: List<Diagnostic>) : BuildState {
+            override val message = ServerMessage.BuildFailed(errors)
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val bundles = BundleStore()
+    private val state = MutableStateFlow<BuildState>(BuildState.Building)
+    private val buildRequests = Channel<Unit>(Channel.CONFLATED)
+
+    fun run() {
+        scope.launch(Dispatchers.IO) { buildLoop() }
+        scope.launch {
+            SourceWatcher(project.watchedRoots, project::isBuildInput).changes().collect { buildRequests.send(Unit) }
+        }
+        buildRequests.trySend(Unit)
+
+        embeddedServer(CIO, port = port, host = "0.0.0.0") {
+            install(WebSockets) {
+                pingPeriodMillis = 15_000
+                timeoutMillis = 30_000
+            }
+            install(Compression) { gzip() }
+            routing {
+                get(partPath("{hash}")) {
+                    val part = call.parameters["hash"]?.let(bundles::part)
+                    if (part == null) call.respond(HttpStatusCode.NotFound)
+                    else call.respondBytes(part.bytes, ContentType.Application.OctetStream)
+                }
+                webSocket(SOCKET_PATH) { serve() }
+            }
+        }.start(wait = true)
+    }
+
+    /** One build at a time; saves that land during a build are merged into the next one. */
+    private suspend fun buildLoop() {
+        while (true) {
+            buildRequests.receive()
+            delay(SAVE_SETTLE) // an editor's save is often several file events
+            buildRequests.tryReceive()
+
+            state.value = BuildState.Building
+            Console.info("Building…")
+            state.value = when (val outcome = pipeline.build()) {
+                is BuildOutcome.Success -> {
+                    bundles.put(outcome.bundle)
+                    Console.success(
+                        "Built in ${outcome.total.inWholeMilliseconds} ms " +
+                            "(resources ${outcome.resources.inWholeMilliseconds}, compile ${outcome.compile.inWholeMilliseconds}, " +
+                            "dex ${outcome.dex.inWholeMilliseconds}) · " +
+                            outcome.bundle.parts.joinToString(" + ") { "${it.kind.name.lowercase()} ${it.bytes.size / 1024} KB" } +
+                            if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
+                    )
+                    BuildState.Ready(outcome.bundle, outcome.total)
+                }
+                is BuildOutcome.Failure -> {
+                    Console.error("Build failed: ${outcome.errors.size} errors")
+                    Console.raw(outcome.errors.joinToString("\n") { "    $it" })
+                    BuildState.Failed(outcome.errors)
+                }
+            }
+        }
+    }
+
+    private suspend fun DefaultWebSocketServerSession.serve() {
+        val hello = withTimeoutOrNull(HELLO_TIMEOUT) { receiveMessage() } as? ClientMessage.Hello
+            ?: return close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "Expected hello"))
+
+        rejection(hello)?.let { reason ->
+            Console.error("Refused ${hello.device}: $reason")
+            send(ServerMessage.Rejected(reason))
+            return close(CloseReason(CloseReason.Codes.NORMAL, reason))
+        }
+
+        Console.success("${hello.device} connected")
+        send(ServerMessage.Welcome(project.name))
+        val pushes = launch { state.collect { send(it.message) } }
+        try {
+            while (true) {
+                when (val message = receiveMessage() ?: break) {
+                    is ClientMessage.Crash -> {
+                        Console.error("${hello.device}: the app crashed")
+                        Console.raw(message.stackTrace.prependIndent("    "))
+                    }
+                    is ClientMessage.Hello -> Unit // only meaningful as the first message
+                }
+            }
+        } finally {
+            pushes.cancel()
+            Console.info("${hello.device} disconnected")
+        }
+    }
+
+    private fun rejection(hello: ClientMessage.Hello): String? = when {
+        hello.protocolVersion != PROTOCOL_VERSION ->
+            "This Kotlin Go app speaks protocol ${hello.protocolVersion}, the dev server speaks $PROTOCOL_VERSION. Install the matching shell app."
+        hello.runtimeId != runtime.id ->
+            "This Kotlin Go app was built with different libraries than the dev server compiles against. Rebuild and reinstall the shell app."
+        else -> null
+    }
+
+    /** The next client message, or null once the phone has gone. Frames that are not messages are skipped. */
+    private suspend fun DefaultWebSocketServerSession.receiveMessage(): ClientMessage? {
+        for (frame in incoming) {
+            if (frame !is Frame.Text) continue
+            try {
+                return ProtocolJson.decodeFromString(ClientMessage.serializer(), frame.readText())
+            } catch (e: SerializationException) {
+                Console.error("Ignored a message from the phone: ${e.message}")
+            }
+        }
+        return null
+    }
+
+    private suspend fun DefaultWebSocketServerSession.send(message: ServerMessage) =
+        outgoing.send(Frame.Text(ProtocolJson.encodeToString(ServerMessage.serializer(), message)))
+
+    private companion object {
+        val SAVE_SETTLE = 60.milliseconds
+        val HELLO_TIMEOUT = 10.seconds
+    }
+}

@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml
+# dev server work folder inside each app project
+.kotlingo/
+# JVM crash reports
+hs_err_pid*.log
+replay_pid*.log
