@@ -4,9 +4,10 @@ description: Every kotlingo command and option.
 ---
 
 ```
-kotlingo start [project folder] [--port <port>] [--dev-client]
+kotlingo start [project folder] [--port <port>] [--dev-client] [--refresh] [--no-qr]
 kotlingo build <development|preview|production> [project folder] [--no-share]
 kotlingo mcp [--port <port>]
+kotlingo setup
 ```
 
 Run `kotlingo` with no arguments to print this.
@@ -21,6 +22,17 @@ is read from its own Gradle build; nothing is installed on the phone.
 | `project folder` | Default: the current folder. |
 | `--port <port>` | Port to serve on. Default 8081, or the next free one up to 8100. |
 | `--dev-client` | Serve your app's [development build](/kotlin-go/build/development/) instead of the Kotlin Go app. |
+| `--refresh` | Ask Gradle about the project again, even though no build file changed. |
+| `--no-qr` | Leave the QR code out of the banner; the `kotlingo://` links are still printed. |
+
+**Fast restarts.** What Gradle reported is kept in `.kotlingo/gradle-model.json`. While no build file
+(`*.gradle.kts`, `*.gradle`, version catalogs, `gradle.properties`, `buildSrc`) changes, `kotlingo start`
+skips Gradle and is ready in a few seconds. The app's compiled code and DEX are kept too, so a restart with
+no code changes builds in well under a second. Run with `--refresh` after changing something Gradle
+generates code from that is not a build file.
+
+**When a build fails**, the terminal shows the first 5 errors, grouped by cause with a one-line hint for
+each, and the whole list is saved in `.kotlingo/last-build.log`.
 
 The dev server answers on HTTP:
 
@@ -51,10 +63,20 @@ the folder it runs in.
 |---|---|
 | `--port <port>` | Talk to the dev server on this port instead of searching 8081–8100. |
 
+## kotlingo setup
+
+Checks that the Android SDK has what Kotlin Go builds with, and installs what is missing after you accept
+Google's Android SDK terms. With no SDK on the computer, it installs one into `~/.kotlingo/android-sdk`.
+`kotlingo start` and `kotlingo build` run it by themselves when something is missing.
+See [The Android SDK](/kotlin-go/get-started/install-cli/#the-android-sdk).
+
 ## Environment
+
+None of these are needed: the installed `kotlingo` brings its own Java and finds or installs the SDK.
 
 | Variable | |
 |---|---|
-| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Where the Android SDK is, if not in `local.properties`. |
-| `JAVA_HOME` | The JDK (17 or newer) to run with. |
+| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Use this Android SDK, if the project's `local.properties` names none. |
+| `JAVA_HOME` | Run with this JDK (17 or newer) instead of the bundled one. |
+| `KOTLINGO_ASCII=1` | Plain ASCII output, for consoles that cannot show UTF-8. |
 | `JAVA_OPTS`, `KOTLINGO_OPTS` | Extra JVM options, like `-Xmx2g`. |

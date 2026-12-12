@@ -9,6 +9,7 @@ import dev.kotlingo.devserver.server.BundleStore
 import dev.kotlingo.protocol.Diagnostic
 import dev.kotlingo.protocol.PartKind
 import java.nio.file.Path
+import kotlin.io.path.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -70,9 +71,11 @@ class BuildPartsTest {
 
     @Test
     fun aapt2ErrorsPointAtTheirFile() {
+        // aapt2 prints the platform's own absolute paths.
+        val res = Path("app", "res").toAbsolutePath()
         val output = """
-            D:\app\res\values\strings.xml:7: error: unbound prefix.
-            D:\app\res\drawable\x.xml: error: file failed to compile.
+            ${res.resolve("values").resolve("strings.xml")}:7: error: unbound prefix.
+            ${res.resolve("drawable").resolve("x.xml")}: error: file failed to compile.
             error: failed linking file resources.
         """.trimIndent()
         val display = { path: Path -> path.fileName.toString() }

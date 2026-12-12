@@ -25,7 +25,8 @@ React Native, for native Kotlin.
 
 - An Android phone with Android 8.1 or newer, on the same Wi-Fi as your computer.
 - An Android project that uses Compose and builds with Gradle (Android Studio's templates do).
-- On the computer: JDK 17 or newer and the Android SDK (Android Studio installs both).
+- On the computer: Windows, macOS or Linux. The `kotlingo` installer brings its own Java and sets up the
+  Android SDK parts it needs on first start.
 
 No USB cable, developer options, USB debugging or wireless debugging are needed.
 

@@ -42,6 +42,7 @@ npm run dev                          # http://localhost:4321/kotlin-go/
 | `shell` | The phone app. |
 | `devserver` | The PC side, `kotlingo`. |
 | `client`, `devclient` | The development client for apps that need a real build. |
+| `installer` | The Windows and macOS installers and the one-line install scripts; built by `.github/workflows/release.yml`. |
 | `website` | The docs site. SDK and release pages are generated from `website/src/data/`. |
 | `brand` | Icons and the script that makes them. |
 
@@ -73,6 +74,7 @@ npm run dev                          # http://localhost:4321/kotlin-go/
 - Fill in the pull request template. Link the issue it closes (`Closes #12`).
 - Keep your branch up to date with `main`; a maintainer squash-merges it once it is approved and the checks pass.
 - `main` is protected: every change goes through a pull request and needs a maintainer's approval.
+- Releases are made by maintainers, as described in [RELEASING.md](RELEASING.md).
 
 ## License
 

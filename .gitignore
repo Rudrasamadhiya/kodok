@@ -11,3 +11,6 @@ local.properties
 # JVM crash reports
 hs_err_pid*.log
 replay_pid*.log
+# Installer art and its tool, made at build time (installer/make-art.mjs)
+/installer/*/build/
+/installer/node_modules/

@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appFile, asset, cliFile, github, releases } from '../src/data/releases.mjs';
+import { appFile, asset, cliDownloads, github, installCommands, otherDownloads, pinnedInstallCommands, releasePage, releases } from '../src/data/releases.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = join(root, 'src/content/docs');
@@ -123,33 +123,80 @@ Save the file and the phone shows the change. See the [official documentation]($
 rmSync(join(docs, 'download'), { recursive: true, force: true });
 
 const latestPublished = published[0];
-page('download/index.md', { title: 'Download', description: 'The Kotlin Go app for Android and the kotlingo CLI for your computer.', sidebar: { order: 0 } }, `
-Kotlin Go has two parts: the **Kotlin Go app** on your Android phone, and the **\`kotlingo\` CLI** on your computer.
-Both are released together on [GitHub Releases](${github}/releases) and share a version number.
+const shown = latestPublished ?? latest;
+const pinned = pinnedInstallCommands(shown.version);
+page('download/index.md', { title: 'Download', description: 'Download Kotlin Go: the Android app (APK) and the kotlingo CLI for Windows, macOS and Linux, or install with one line.', sidebar: { order: 0 } }, `
+Kotlin Go has two parts, released together with one version number on [GitHub Releases](${github}/releases):
+the **Kotlin Go app** on your Android phone, and the **\`kotlingo\` CLI** on your computer. You need both.
 
-**[Get Kotlin Go →](/kotlin-go/go/)** picks the right downloads for your SDK.
+**[Get Kotlin Go →](/kotlin-go/go/)** picks the right files for your computer.
 
-${latestPublished ? `## Latest: ${latestPublished.version} (SDK ${latestPublished.sdk})
+## What do you want to do?
 
-| | Download |
+| I want to… | Get | |
+|---|---|---|
+| Run my Compose app live on my phone | The app **and** the CLI | Both below, then the [Quick start](/kotlin-go/get-started/quick-start/) |
+| Install on Windows with a click | \`kotlingo-${shown.version}-windows-x64-setup.exe\` | No administrator rights; adds \`kotlingo\` to PATH |
+| Install on a Mac with a click | \`kotlingo-${shown.version}-macos-arm64.pkg\` (Apple silicon) or \`-macos-x64.pkg\` (Intel) | Apple menu → About This Mac says which |
+| Install from a terminal | One line, below | Windows, macOS and Linux |
+| Put the app on my phone | \`${appFile(shown.version)}\` | Open the link on the phone, or scan the QR code on [Get Kotlin Go](/kotlin-go/go/) |
+| Use an older SDK | [App versions](/kotlin-go/download/app-versions/) and [CLI versions](/kotlin-go/download/cli-versions/) | |
+
+${latestPublished ? `## Latest: v${latestPublished.version} (SDK ${latestPublished.sdk}), ${latestPublished.date}
+
+| What | Direct download |
 |---|---|
-| Kotlin Go app (Android ${latestPublished.minAndroid} and newer) | [${appFile(latestPublished.version)}](${asset(latestPublished.version, appFile(latestPublished.version))}) |
-| \`kotlingo\` CLI (Windows, macOS, Linux) | [${cliFile(latestPublished.version)}](${asset(latestPublished.version, cliFile(latestPublished.version))}) |
+| **Kotlin Go app** for Android ${latestPublished.minAndroid} and newer | [${appFile(latestPublished.version)}](${asset(latestPublished.version, appFile(latestPublished.version))}) |
+${cliDownloads(latestPublished.version).map((d) => `| **CLI** · ${d.name} (${d.detail}) | [${d.file}](${asset(latestPublished.version, d.file)}) |`).join('\n')}
+${otherDownloads(latestPublished.version).map((d) => `| ${d.name}: ${d.detail} | [${d.file}](${asset(latestPublished.version, d.file)}) |`).join('\n')}
+
+Notes and every file: [release v${latestPublished.version} on GitHub](${releasePage(latestPublished.version)}).
 ` : `:::note[First release coming]
-Version ${latest.version} (SDK ${latest.sdk}) is not on GitHub Releases yet. Until it is, build both parts from the
-source: see [Install the CLI](/kotlin-go/get-started/install-cli/) and [Install the app](/kotlin-go/get-started/install-app/).
+Version ${latest.version} (SDK ${latest.sdk}) is not on GitHub Releases yet, so the links and one-line installs
+below work once it is. Until then, build both parts from the source: see
+[Install the CLI](/kotlin-go/get-started/install-cli/) and [Install the app](/kotlin-go/get-started/install-app/).
 :::
 `}
+## One-line install
+
+Each downloads the latest CLI, checks its SHA-256 checksum, installs it with its own Java and puts
+\`kotlingo\` on your PATH. In a modern terminal it shows an animated card while it works.
+
+**Windows, PowerShell** (Windows Terminal, PowerShell 5.1 or 7, VS Code):
+\`\`\`powershell
+${installCommands.powershell}
+\`\`\`
+
+**Windows, Command Prompt** (\`cmd.exe\`):
+\`\`\`bat
+${installCommands.cmd}
+\`\`\`
+
+**macOS and Linux** (Ubuntu, Debian, Kali, Mint, Fedora, RHEL, Rocky, Amazon Linux, Arch, Manjaro, openSUSE):
+\`\`\`sh
+${installCommands.unix}
+\`\`\`
+
+For exactly v${shown.version} instead of the latest:
+
+\`\`\`sh
+${pinned.unix}
+\`\`\`
+\`\`\`powershell
+${pinned.powershell}
+\`\`\`
+
 ## Install the app
 
-1. Open the APK link above on your phone and download it.
+1. Open the APK link above on your phone and download it, or scan the QR code on [Get Kotlin Go](/kotlin-go/go/).
 2. Open the file. Android asks to allow installs from your browser or file app once: allow it.
 3. Open **Kotlin Go**. No USB or wireless debugging is needed.
 
 ## Install the CLI
 
-Unzip the CLI anywhere and put its \`bin\` folder on your PATH. Details:
-[Install the CLI](/kotlin-go/get-started/install-cli/).
+Run the installer for your computer, or the one-line install above. It brings its own Java, and on
+first start \`kotlingo\` installs the Android SDK parts it needs, so there is nothing else to set up.
+Details, every system it runs on, updating and uninstalling: [Install the CLI](/kotlin-go/get-started/install-cli/).
 
 ## All versions
 
@@ -174,10 +221,11 @@ Use the CLI version that matches your Kotlin Go app: both come from the same rel
 
 | Version | Released | SDK | Download |
 |---|---|---|---|
-${releases.map((r) => `| ${r.version} | ${r.date} | ${r.sdk} | ${downloadCell(r, cliFile(r.version))} |`).join('\n')}
+${releases.map((r) => `| ${r.version} | ${r.date} | ${r.sdk} | ${r.published ? cliDownloads(r.version).map((d) => `[${d.name}](${asset(r.version, d.file)})`).join(' · ') + ` · [all files](${releasePage(r.version)})` : 'Not published yet'} |`).join('\n')}
 
-The zip holds \`bin/kotlingo\` (macOS, Linux), \`bin/kotlingo.bat\` (Windows), its libraries, and the
-dev client that \`kotlingo build development\` adds to your app.
+Each release has an installer for Windows and macOS, archives for Linux and macOS, and
+\`SHA256SUMS.txt\`. Every download carries its own Java, its libraries, and the dev client that
+\`kotlingo build development\` adds to your app.
 `);
 
 page('download/changelog.md', { title: 'Changelog', description: 'What changed in each Kotlin Go release.', sidebar: { order: 3 } }, releases.map((r) => `

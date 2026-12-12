@@ -1,0 +1,15 @@
+/* The welcome and finish pages of the macOS installer; the Installer app shows them in light and dark mode. */
+body { font: 13px -apple-system, "Helvetica Neue", sans-serif; color: #1d1d1f; margin: 4px 8px; line-height: 1.45; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+header img { width: 56px; height: 56px; }
+h1 { font-size: 20px; margin: 0; }
+.tagline { color: #6b5fa5; margin: 2px 0 0; }
+p { margin: 0 0 10px; }
+code { font: 13px ui-monospace, Menlo, monospace; background: #f1edff; color: #3b2a8f; padding: 4px 10px; border-radius: 6px; display: inline-block; }
+.muted { color: #6e6e73; }
+@media (prefers-color-scheme: dark) {
+  body { color: #f5f5f7; }
+  .tagline { color: #cfc4ff; }
+  code { background: #2a1a5e; color: #e6deff; }
+  .muted { color: #a1a1a6; }
+}

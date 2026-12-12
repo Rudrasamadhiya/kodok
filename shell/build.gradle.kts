@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 import java.security.MessageDigest
 
 plugins {
@@ -17,14 +18,15 @@ android {
         minSdk = libs.versions.shellMinSdk.get().toInt()
         targetSdk = libs.versions.shellTargetSdk.get().toInt()
         versionCode = 2
-        versionName = "0.2.0"
+        // One version for the app and the CLI, in gradle/libs.versions.toml; release tags must match it.
+        versionName = libs.versions.kotlingo.get()
     }
 
     buildTypes {
         release {
             // Loaded apps may call any class of the runtime below, so nothing can be shrunk away.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Unsigned here: the release workflow signs it with the release key (see RELEASING.md).
         }
     }
 
@@ -76,16 +78,16 @@ dependencies {
 }
 
 /**
- * Describes the runtime above for the dev server (absolute jar paths to compile against, the
- * platform and aapt2 to build resources with) and for the shell itself (an id it sends in its
- * hello, packed as an asset).
+ * Describes the runtime above for the dev server and for the shell itself (an id it sends in its
+ * hello, packed as an asset). The manifest holds no absolute path, so an installed dev server works
+ * on any computer: SDK files are relative to the Android SDK, found at run time, and the library jars
+ * are copied next to the manifest, into lib/runtime-libs.
  */
 abstract class KotlinGoRuntimeTask : DefaultTask() {
     @get:Input abstract val componentIds: ListProperty<String>
     @get:Input abstract val minSdk: Property<Int>
 
-    // Absolute: the manifest lists these paths, so moving a file must rerun the task.
-    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val libraries: ConfigurableFileCollection
 
     @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE)
@@ -94,34 +96,55 @@ abstract class KotlinGoRuntimeTask : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE)
     abstract val aapt2: RegularFileProperty
 
+    /** The SDK the paths above are made relative to. */
+    @get:Internal abstract val sdkDirectory: DirectoryProperty
+
     @get:OutputDirectory abstract val assetsDir: DirectoryProperty
-    @get:OutputFile abstract val manifestFile: RegularFileProperty
+    /** runtime.json and lib/runtime-libs. */
+    @get:OutputDirectory abstract val runtimeDir: DirectoryProperty
 
     @TaskAction
     fun write() {
         val fingerprint = (componentIds.get() + "minSdk=${minSdk.get()}").joinToString("\n")
-        val id = MessageDigest.getInstance("SHA-256").digest(fingerprint.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-            .take(16)
+        val id = sha256(fingerprint.toByteArray()).take(16)
 
         // Read by KotlinGoApplication.
         assetsDir.file("kotlingo-runtime-id").get().asFile.writeText(id)
 
-        manifestFile.get().asFile.writeText(
-            JsonOutput.prettyPrint(
-                JsonOutput.toJson(
-                    mapOf(
-                        "id" to id,
-                        "minSdk" to minSdk.get(),
-                        "bootClasspath" to bootClasspath.files.map { it.absolutePath },
-                        "libraries" to libraries.files.map { it.absolutePath }.sorted(),
-                        // group:name:version of every library above: what a project needs beyond them is sent to the phone.
-                        "components" to componentIds.get(),
-                        "aapt2" to aapt2.get().asFile.absolutePath,
-                    ),
-                ),
-            ),
+        val out = runtimeDir.get().asFile
+        out.deleteRecursively()
+        val libsDir = out.resolve(RUNTIME_LIBS).apply { mkdirs() }
+        // Many jars share a file name (classes.jar, api.jar), so each copy is named by its content.
+        val libraryPaths = libraries.files.map { jar ->
+            val name = "${sha256(jar.readBytes()).take(10)}-${jar.name}"
+            jar.copyTo(libsDir.resolve(name), overwrite = true)
+            "$RUNTIME_LIBS/$name"
+        }.sorted()
+
+        val sdk = sdkDirectory.get().asFile
+        fun inSdk(file: File): String {
+            val relative = file.relativeTo(sdk).invariantSeparatorsPath
+            require(!relative.startsWith("..")) { "$file is not inside the Android SDK at $sdk" }
+            return relative
+        }
+        val manifest = mapOf(
+            "id" to id,
+            "minSdk" to minSdk.get(),
+            "bootClasspath" to bootClasspath.files.map(::inSdk),
+            "libraries" to libraryPaths,
+            // group:name:version of every library above: what a project needs beyond them is sent to the phone.
+            "components" to componentIds.get(),
+            // Without .exe: the dev server adds it on Windows.
+            "aapt2" to inSdk(aapt2.get().asFile).removeSuffix(".exe"),
         )
+        out.resolve("runtime.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)))
+    }
+
+    private fun sha256(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val RUNTIME_LIBS = "lib/runtime-libs"
     }
 }
 
@@ -151,8 +174,9 @@ androidComponents {
             bootClasspath.from(sdk.bootClasspath)
             aapt2.set(aapt2Executable)
             minSdk.set(variant.minSdk.apiLevel)
-            // Read by the dev server; the path is set in devserver/build.gradle.kts.
-            manifestFile.set(layout.buildDirectory.file("kotlingo/${variant.name}/runtime.json"))
+            sdkDirectory.set(sdk.sdkDirectory)
+            // Read by the dev server, and shipped with it: see devserver/build.gradle.kts.
+            runtimeDir.set(layout.buildDirectory.dir("kotlingo/${variant.name}/runtime"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(runtimeTask, KotlinGoRuntimeTask::assetsDir)
     }

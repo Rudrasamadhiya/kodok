@@ -4,6 +4,8 @@ import dev.kotlingo.devserver.Console
 import dev.kotlingo.devserver.build.BuildOutcome
 import dev.kotlingo.devserver.build.BuildPipeline
 import dev.kotlingo.devserver.build.Bundle
+import dev.kotlingo.devserver.build.ErrorReport
+import dev.kotlingo.devserver.shortTime
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
 import dev.kotlingo.devserver.watch.SourceWatcher
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
+import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -143,23 +146,29 @@ class DevServer(
             buildRequests.tryReceive()
 
             state.value = BuildState.Building
-            Console.info("Building…")
-            state.value = when (val outcome = pipeline.build()) {
+            Console.progress("Building…")
+            val outcome = pipeline.build()
+            Console.progress(null)
+            state.value = when (outcome) {
                 is BuildOutcome.Success -> {
                     bundles.put(outcome.bundle)
-                    val sizes = outcome.bundle.parts.groupBy { it.kind }
-                        .map { (kind, parts) -> "${kind.name.lowercase()} ${parts.sumOf { it.bytes.size } / 1024} KB" }
+                    // A slow build names its slowest step, so it is clear what to look at.
+                    val slowest = listOf("resources" to outcome.resources, "compile" to outcome.compile, "dex" to outcome.dex)
+                        .maxBy { it.second }.takeIf { outcome.total >= SLOW_BUILD }
                     Console.success(
-                        "Built in ${outcome.total.inWholeMilliseconds} ms " +
-                            "(resources ${outcome.resources.inWholeMilliseconds}, compile ${outcome.compile.inWholeMilliseconds}, " +
-                            "dex ${outcome.dex.inWholeMilliseconds}) · ${outcome.compiled} · ${sizes.joinToString(" + ")}" +
+                        "Built in ${shortTime(outcome.total)}" +
+                            (slowest?.let { (step, time) -> " ($step ${shortTime(time)})" } ?: "") +
+                            " · ${outcome.compiled}" +
                             if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
                     )
                     BuildState.Ready(outcome.bundle, outcome.total)
                 }
                 is BuildOutcome.Failure -> {
-                    Console.error("Build failed: ${outcome.errors.size} errors")
-                    Console.raw(outcome.errors.joinToString("\n") { "    $it" })
+                    val report = ErrorReport(outcome.errors)
+                    val log = project.workDir.resolve("last-build.log")
+                    runCatching { log.writeText(report.full()) }
+                    Console.error("Build failed · ${report.summary()} · full log in ${project.root.relativize(log)}")
+                    Console.raw(report.details())
                     BuildState.Failed(outcome.errors)
                 }
             }
@@ -250,6 +259,9 @@ class DevServer(
 
     private companion object {
         val SAVE_SETTLE = 60.milliseconds
+
+        /** Builds at least this long name their slowest step. */
+        val SLOW_BUILD = 2.seconds
         val HELLO_TIMEOUT = 10.seconds
     }
 }
