@@ -10,13 +10,28 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 
 /** A Gradle project as Kotlin Go runs it: every module's code compiled together, libraries planned. */
-class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: LauncherEntry) {
+/** [module]: the Gradle path of the app module that runs, like `:app`. */
+class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: LauncherEntry, val module: String) {
 
     companion object {
+        /**
+         * The app module to run: the only one; or the one whose folder Kotlin Go was started in; or `:app`,
+         * the name Android Studio gives the main app.
+         */
+        private fun chooseApp(apps: List<ModuleModel>, folder: Path): ModuleModel =
+            apps.singleOrNull()
+                ?: apps.firstOrNull { folder.startsWith(Path(it.projectDir)) }
+                ?: apps.firstOrNull { it.path == ":app" }
+                ?: throw IllegalArgumentException(
+                    "Several app modules (${apps.joinToString { it.path }}). Start Kotlin Go in the folder of the one to run, " +
+                        "like: kotlingo start ${apps.first().projectDir}",
+                )
+
         /** With [devClient], the code is compiled for a development build of the app instead of the Kotlin Go app. */
-        fun of(root: Path, allModules: List<ModuleModel>, runtime: RuntimeManifest, devClient: Boolean = false): GradleApp {
-            val modules = if (devClient) allModules.filterNot { it.devClientCode } else allModules
-            val app = modules.single { it.isApplication }
+        fun of(root: Path, folder: Path, allModules: List<ModuleModel>, runtime: RuntimeManifest, devClient: Boolean = false): GradleApp {
+            val app = chooseApp(allModules.filter { it.isApplication }, folder)
+            // The other app modules (a catalog or sample app next to the main one) are not part of this app.
+            val modules = allModules.filter { (!it.isApplication || it == app) && !(devClient && it.devClientCode) }
             val libraries = LibraryPlan.of(app, runtime)
             val sourceRoots = modules.flatMap { it.sourcePaths }.distinct()
             val launcher = LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots)
@@ -46,7 +61,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                     minSdk = app.minSdk,
                 ),
             )
-            return GradleApp(project, libraries, launcher)
+            return GradleApp(project, libraries, launcher, app.path)
         }
     }
 }
