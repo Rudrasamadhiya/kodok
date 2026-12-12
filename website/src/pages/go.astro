@@ -1,0 +1,315 @@
+---
+// /go: install the Kotlin Go app and CLI for a chosen SDK, with the app as it looks on a phone.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Image } from 'astro:assets';
+import appConnecting from '../assets/app-connecting.webp';
+import appHomeDark from '../assets/app-home-dark.webp';
+import appHome from '../assets/app-home.webp';
+import appProfileDark from '../assets/app-profile-dark.webp';
+import appProfile from '../assets/app-profile.webp';
+import appRunning from '../assets/app-running.webp';
+import logo from '../assets/logo.svg';
+import { appFile, asset, cliFile, releases } from '../data/releases.mjs';
+
+const sdkFiles = import.meta.glob('../data/sdk/*.json', { eager: true, import: 'default' });
+const sdks = Object.values(sdkFiles).sort((a, b) => b.sdk - a.sdk);
+const docs = (path) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
+
+/** The newest release of each SDK, and what each install row links to. */
+const targets = sdks.map((sdk) => {
+  const release = releases.find((r) => r.sdk === sdk.sdk && r.published);
+  const apk = release && asset(release.version, appFile(release.version));
+  const cli = release && asset(release.version, cliFile(release.version));
+  return {
+    sdk,
+    release,
+    rows: [
+      { icon: 'phone', tint: 'violet', name: 'Android phone', detail: `Android ${sdk.minAndroid} and newer`, href: apk, guide: 'get-started/install-app/' },
+      { icon: 'emulator', tint: 'blue', name: 'Android emulator', detail: 'Drag the APK onto the emulator window', href: apk, guide: 'get-started/install-app/' },
+      { icon: 'terminal', tint: 'orange', name: 'kotlingo CLI', detail: 'Windows, macOS and Linux · JDK 17+', href: cli, guide: 'get-started/install-cli/' },
+    ],
+  };
+});
+const icons = {
+  phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v16h10V4H7Zm4 13h2v2h-2v-2Z',
+  emulator: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6v2h3v2H8v-2h3v-2H5a2 2 0 0 1-2-2V5Zm2 0v10h14V5H5Zm5 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z',
+  terminal: 'M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm1 2v12h16V6H4Zm2 2.5L7.4 7.1 12.3 12l-4.9 4.9L6 15.5 9.5 12 6 8.5ZM12 15h6v2h-6v-2Z',
+  arrow: 'M5 11h11.6l-4.3-4.3 1.4-1.4L20.4 12l-6.7 6.7-1.4-1.4 4.3-4.3H5v-2Z',
+};
+/** Real screens from a phone. Shots with a dark version follow the site's theme. */
+const gallery = [
+  { light: appHome, dark: appHomeDark, title: 'Your projects, found for you', text: 'Dev servers on your Wi-Fi appear with their own icons.', alt: "Kotlin Go's Projects screen with two projects on the network" },
+  { light: appRunning, title: 'Your app, not a preview', text: 'Real Compose on a real phone. State, taps and all.', alt: 'The Hello Kotlin Go sample running, its button tapped 3 times' },
+  { light: appConnecting, title: 'A rocket while it loads', text: 'Projects without an icon get one from the Launch series.', alt: 'Kotlin Go connecting to a dev server, with the blue rocket loader' },
+  { light: appProfile, dark: appProfileDark, title: 'Light, dark and yours', text: 'A local profile with your projects and settings. No account.', alt: "Kotlin Go's Profile screen with projects and settings" },
+];
+
+const steps = [
+  { title: 'Install the app', text: 'Kotlin Go on your phone, the CLI on your computer.' },
+  { title: 'Start your project', text: 'Run kotlingo start in any Gradle Compose project.', code: 'kotlingo start' },
+  { title: 'Open it on the phone', text: 'Tap it under "On this network", or scan the QR code.' },
+];
+---
+
+<StarlightPage
+  frontmatter={{ title: 'Get Kotlin Go', description: 'Install the Kotlin Go app on your Android phone and the kotlingo CLI on your computer.', template: 'splash' }}
+  hasSidebar={false}
+>
+  <div class="go">
+    <section class="intro">
+      <div class="badge" data-enter>
+        <img src={logo.src} alt="" width="28" height="28" />
+        <span>Kotlin Go</span>
+        <span class="pill">SDK {sdks[0].sdk}</span>
+      </div>
+      <h1 data-enter>Your Compose app, <em>live</em> on your phone.</h1>
+      <p class="lede" data-enter>Save a file on your PC and see it on the phone in seconds. One app for every project, no USB, no install per change.</p>
+
+      <div class="panel" data-enter>
+        <div class="panel-head">
+          <span>Install</span>
+          <label>
+            <span class="sr-only">SDK version</span>
+            <select id="sdk-picker">
+              {targets.map(({ sdk }, i) => <option value={sdk.sdk}>SDK {sdk.sdk}{i === 0 ? ' · latest' : ''}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {targets.map(({ sdk, release, rows }, i) => (
+          <div class="rows" data-sdk={sdk.sdk} hidden={i !== 0}>
+            {rows.map((row) => (
+              <a class="row" href={row.href ?? docs(row.guide)}>
+                <span class:list={['tile', row.tint]}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[row.icon]} /></svg></span>
+                <span class="what">
+                  <strong>{row.name}</strong>
+                  <small>{row.detail}</small>
+                </span>
+                <span class:list={['action', { muted: !row.href }]}>
+                  {row.href ? 'Install' : 'Build from source'}
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg>
+                </span>
+              </a>
+            ))}
+            <p class="meta">
+              {release ? <span>Version {release.version}</span> : <span class="soon">First release coming soon</span>}
+              <span>Kotlin {sdk.kotlin}</span>
+              <span>Compose BOM {sdk.composeBom}</span>
+              <a href={docs(`reference/sdk/${sdk.sdk}/`)}>What's in SDK {sdk.sdk}</a>
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <a class="next" href={docs('build/development/')} data-enter>
+        <span>
+          <strong>Need native code, Hilt or Firebase?</strong>
+          <small>Make a development build of your own app. Still live on every save.</small>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg>
+      </a>
+      <p class="all"><a href={docs('download/app-versions/')}>All app and CLI versions</a> · <a href={docs('download/changelog/')}>Changelog</a></p>
+    </section>
+
+    <section class="stage" aria-label="The Kotlin Go app">
+      <div class="glow" aria-hidden="true"></div>
+      <div class="device">
+        <span class="btn power" aria-hidden="true"></span>
+        <span class="btn vol" aria-hidden="true"></span>
+        <div class="screen">
+          <span class="camera" aria-hidden="true"></span>
+          <Image src={appHome} alt="Kotlin Go's Projects screen: Scan QR code, Enter link, and a project found on the network" widths={[300, 600]} sizes="300px" />
+        </div>
+      </div>
+      <div class="float toast" aria-hidden="true">
+        <span class="dot"></span>
+        <span><strong>Updated on the phone</strong><small>MainScreen.kt saved</small></span>
+      </div>
+      <div class="float term" aria-hidden="true">
+        <code><b>$</b> kotlingo start</code>
+        <code class="dim">Kotlin Go · MyApp · SDK 1</code>
+        <code class="ok">● Phone connected</code>
+      </div>
+    </section>
+  </div>
+
+  <section class="gallery" data-reveal>
+    <h2>See it on your phone</h2>
+    <p>Real captures from Kotlin Go {releases[0].version} on an Android phone. Only the profile name is hidden.</p>
+    <ul data-reveal="stagger">
+      {gallery.map((shot) => (
+        <li>
+          <div class="mini">
+            <Image class:list={['shot', { 'has-dark': shot.dark }]} src={shot.light} alt={shot.alt} widths={[240, 480]} sizes="240px" />
+            {shot.dark && <Image class="shot dark" src={shot.dark} alt={shot.alt} widths={[240, 480]} sizes="240px" />}
+          </div>
+          <strong>{shot.title}</strong>
+          <small>{shot.text}</small>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <ol class="steps" data-reveal="stagger">
+    {steps.map((step, i) => (
+      <li>
+        <span class="num">{i + 1}</span>
+        <strong>{step.title}</strong>
+        <p>{step.text}</p>
+        {step.code && <code>{step.code}</code>}
+      </li>
+    ))}
+  </ol>
+</StarlightPage>
+
+<script>
+  import { animate, stagger } from 'motion';
+  import { enter, reducedMotion, reveal } from '../scripts/reveal';
+
+  enter('[data-enter]');
+  if (reducedMotion()) {
+    animate('.stage .device, .stage .float', { opacity: [0, 1] }, { duration: 0.6, delay: stagger(0.15, { startDelay: 0.2 }) });
+  } else {
+    animate('.stage .device', { opacity: [0, 1], y: [60, 0], rotateZ: [-6, -2] }, { type: 'spring', bounce: 0.25, duration: 1.1, delay: 0.25 });
+    animate('.stage .float', { opacity: [0, 1], scale: [0.85, 1] }, { duration: 0.5, delay: stagger(0.2, { startDelay: 0.9 }) });
+    animate('.stage .toast', { y: [0, -8, 0] }, { duration: 4, repeat: Infinity, ease: 'easeInOut', delay: 1.5 });
+    animate('.stage .term', { y: [0, 8, 0] }, { duration: 5, repeat: Infinity, ease: 'easeInOut', delay: 1.5 });
+
+    // The phone tilts towards the cursor.
+    const stage = document.querySelector<HTMLElement>('.stage');
+    const device = document.querySelector<HTMLElement>('.stage .device');
+    if (stage && device && matchMedia('(pointer: fine)').matches) {
+      stage.addEventListener('pointermove', (event) => {
+        const box = stage.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width - 0.5;
+        const y = (event.clientY - box.top) / box.height - 0.5;
+        animate(device, { rotateY: x * 16, rotateX: -y * 12, rotateZ: -2 }, { type: 'spring', stiffness: 120, damping: 18 });
+      });
+      stage.addEventListener('pointerleave', () => {
+        animate(device, { rotateY: 0, rotateX: 0, rotateZ: -2 }, { type: 'spring', stiffness: 90, damping: 16 });
+      });
+    }
+  }
+  reveal();
+
+  const picker = document.querySelector<HTMLSelectElement>('#sdk-picker');
+  picker?.addEventListener('change', () => {
+    document.querySelectorAll<HTMLElement>('.go .rows[data-sdk]').forEach((rows) => {
+      rows.hidden = rows.dataset.sdk !== picker.value;
+    });
+  });
+</script>
+
+<style>
+  /* The page's own headline replaces Starlight's title bar. */
+  :global(.content-panel:has(> .sl-container > h1#_top)) { display: none; }
+  :global(.content-panel) { border-top: 0; }
+
+  .go { --radius: 20px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 4rem; align-items: center; max-width: 74rem; margin: 2rem auto 0; }
+  .go :global(*), .steps :global(*) { margin-top: 0; }
+
+  .badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.5rem 0.35rem 0.4rem; border: 1px solid var(--sl-color-hairline); border-radius: 999px; font-weight: 600; color: var(--sl-color-white); background: var(--sl-color-bg-nav); }
+  .badge img { border-radius: 8px; background: #f7f6fb; }
+  .pill { font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--sl-color-accent-low); color: var(--sl-color-text-accent); }
+  h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1.02; letter-spacing: -0.035em; font-weight: 700; margin: 1.5rem 0 1.25rem; color: var(--sl-color-white); }
+  h1 em { font-style: normal; color: var(--sl-color-text-accent); }
+  .lede { font-size: 1.15rem; line-height: 1.6; color: var(--sl-color-gray-2); max-width: 34rem; margin-bottom: 2.25rem; }
+
+  .panel { border: 1px solid var(--sl-color-hairline); border-radius: var(--radius); background: var(--sl-color-bg-nav); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(30 20 70 / 0.18); overflow: hidden; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--sl-color-hairline); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sl-color-gray-3); }
+  .panel-head select { font: inherit; font-size: 0.9rem; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--sl-color-white); background: var(--sl-color-bg); border: 1px solid var(--sl-color-gray-5); border-radius: 10px; padding: 0.35rem 0.7rem; cursor: pointer; }
+
+  .row { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; text-decoration: none; color: inherit; transition: background 0.15s; }
+  .row + .row { border-top: 1px solid var(--sl-color-hairline); }
+  .row:hover { background: var(--sl-color-accent-low); }
+  .tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .tile svg { width: 22px; height: 22px; }
+  .violet { background: #efe9ff; fill: #6a3ff5; }
+  .blue { background: #e6f0ff; fill: #2f6fe4; }
+  .orange { background: #fff0e3; fill: #e2661d; }
+  :global([data-theme='dark']) .violet { background: #2b2347; fill: #b49bff; }
+  :global([data-theme='dark']) .blue { background: #1b2a45; fill: #7fb0ff; }
+  :global([data-theme='dark']) .orange { background: #3a2617; fill: #ffa766; }
+  .what { flex: 1; display: flex; flex-direction: column; gap: 0.1rem; }
+  .what strong { color: var(--sl-color-white); font-size: 1.02rem; }
+  .what small { color: var(--sl-color-gray-3); }
+  .action { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap; padding: 0.45rem 0.9rem; border-radius: 999px; background: var(--sl-color-accent); color: #fff; }
+  .action svg { width: 16px; height: 16px; fill: currentColor; transition: transform 0.15s; }
+  .row:hover .action svg { transform: translateX(3px); }
+  .action.muted { background: transparent; color: var(--sl-color-gray-2); border: 1px solid var(--sl-color-gray-5); }
+
+  .meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0; padding: 0.85rem 1.25rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); background: var(--sl-color-bg); border-top: 1px solid var(--sl-color-hairline); }
+  .meta .soon { color: var(--sl-color-text-accent); font-weight: 600; }
+  .meta a { margin-left: auto; color: var(--sl-color-text-accent); font-weight: 600; text-decoration: none; }
+
+  .next { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius); border: 1px dashed var(--sl-color-gray-5); text-decoration: none; color: inherit; transition: border-color 0.15s; }
+  .next:hover { border-color: var(--sl-color-accent); }
+  .next span { flex: 1; display: flex; flex-direction: column; }
+  .next strong { color: var(--sl-color-white); }
+  .next small { color: var(--sl-color-gray-3); }
+  .next svg { width: 20px; height: 20px; fill: var(--sl-color-text-accent); }
+  .all { margin: 1rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  .all a { color: var(--sl-color-gray-2); }
+
+  .stage { perspective: 1200px; position: relative; display: grid; place-items: center; padding: 2rem 0 3rem; min-height: 40rem; }
+  .glow { position: absolute; inset: 8% 4%; border-radius: 40px; background:
+      radial-gradient(circle at 30% 25%, rgb(127 82 255 / 0.28), transparent 55%),
+      radial-gradient(circle at 75% 75%, rgb(255 140 60 / 0.18), transparent 50%),
+      radial-gradient(var(--sl-color-gray-5) 1px, transparent 1px) 0 0 / 18px 18px; mask-image: radial-gradient(closest-side, #000 60%, transparent); }
+  .device { position: relative; width: 300px; padding: 11px; border-radius: 46px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 40px 80px -30px rgb(30 15 80 / 0.55), 0 12px 24px -12px rgb(0 0 0 / 0.4); transform: rotate(-2deg); }
+  .screen { position: relative; border-radius: 36px; overflow: hidden; background: #f7f6fb; padding-top: 30px; }
+  .screen :global(img) { display: block; width: 100%; height: auto; }
+  .camera { position: absolute; top: 10px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #111; box-shadow: 0 0 0 2px #222; z-index: 1; }
+  .btn { position: absolute; right: -3px; width: 3px; border-radius: 0 3px 3px 0; background: #2a2b33; }
+  .power { top: 120px; height: 56px; }
+  .vol { top: 200px; height: 90px; }
+
+  .float { position: absolute; border-radius: 16px; background: var(--sl-color-bg-nav); border: 1px solid var(--sl-color-hairline); box-shadow: 0 16px 40px -16px rgb(20 10 60 / 0.35); }
+  .toast { top: 16%; right: 0; display: flex; align-items: center; gap: 0.7rem; padding: 0.75rem 1rem; }
+  .toast span:last-child { display: flex; flex-direction: column; }
+  .toast strong { color: var(--sl-color-white); font-size: 0.9rem; }
+  .toast small { color: var(--sl-color-gray-3); font-size: 0.75rem; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgb(34 197 94 / 0.2); }
+  .term { bottom: 12%; left: 0; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.85rem 1.1rem; background: #121318; border-color: #262833; }
+  .term code { font-size: 0.78rem; background: none; padding: 0; color: #e8e8f0; }
+  .term b { color: #a98bff; }
+  .term .dim { color: #8b8ea0; }
+  .term .ok { color: #5ee08e; }
+
+  .gallery { max-width: 74rem; margin: 5rem auto 0; text-align: center; }
+  .gallery h2 { font-size: clamp(1.8rem, 3.5vw, 2.5rem); letter-spacing: -0.03em; color: var(--sl-color-white); margin-bottom: 0.5rem; }
+  .gallery > p { color: var(--sl-color-gray-3); margin-bottom: 2.5rem; }
+  .gallery ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
+  .gallery li { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; }
+  .mini { width: 100%; max-width: 230px; padding: 7px; margin-bottom: 1rem; border-radius: 34px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 24px 48px -24px rgb(30 15 80 / 0.5); transition: transform 0.25s ease; }
+  .gallery li:nth-child(even) .mini { transform: translateY(1.5rem); }
+  .gallery li:hover .mini { transform: translateY(-6px); }
+  .gallery li:nth-child(even):hover .mini { transform: translateY(calc(1.5rem - 6px)); }
+  .mini :global(.shot) { display: block; width: 100%; height: auto; border-radius: 27px; }
+  .mini :global(.shot.dark), :global([data-theme='dark']) .mini :global(.shot.has-dark) { display: none; }
+  :global([data-theme='dark']) .mini :global(.shot.dark) { display: block; }
+  .gallery li:nth-child(even) strong { margin-top: 1.5rem; }
+  .gallery strong { color: var(--sl-color-white); }
+  .gallery small { color: var(--sl-color-gray-3); max-width: 15rem; line-height: 1.45; }
+
+  .steps { list-style: none; padding: 0; margin: 3rem auto 1rem; max-width: 74rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .steps li { padding: 1.25rem 1.4rem; border-radius: var(--radius, 20px); border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg-nav); }
+  .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sl-color-accent-low); color: var(--sl-color-text-accent); font-weight: 700; font-size: 0.85rem; margin-bottom: 0.75rem; }
+  .steps strong { display: block; color: var(--sl-color-white); margin-bottom: 0.3rem; }
+  .steps p { color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); margin: 0 0 0.6rem; }
+  .steps code { font-size: 0.8rem; }
+
+  @media (max-width: 56rem) {
+    .go { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .stage { min-height: 0; }
+    .steps { grid-template-columns: 1fr; }
+    .gallery ul { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2.5rem; }
+  }
+  @media (max-width: 30rem) {
+    .float { display: none; }
+    .row { flex-wrap: wrap; }
+    .action { margin-left: calc(44px + 1rem); }
+    .device { width: 260px; transform: none; }
+    .meta a { margin-left: 0; }
+  }
+</style>

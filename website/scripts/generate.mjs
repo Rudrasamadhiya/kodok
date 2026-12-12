@@ -6,21 +6,17 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appFile, asset, cliFile, github, releases } from '../src/data/releases.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = join(root, 'src/content/docs');
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 
-const { repository, releases } = readJson('src/data/releases.json');
 const sdks = readdirSync(join(root, 'src/data/sdk'))
   .filter((file) => file.endsWith('.json'))
   .map((file) => readJson(`src/data/sdk/${file}`))
   .sort((a, b) => b.sdk - a.sdk);
 
-const github = `https://github.com/${repository}`;
-const asset = (version, file) => `${github}/releases/download/v${version}/${file}`;
-const appFile = (version) => `kotlin-go-${version}.apk`;
-const cliFile = (version) => `kotlingo-${version}.zip`;
 const published = releases.filter((release) => release.published);
 const latest = releases[0];
 
@@ -130,6 +126,8 @@ const latestPublished = published[0];
 page('download/index.md', { title: 'Download', description: 'The Kotlin Go app for Android and the kotlingo CLI for your computer.', sidebar: { order: 0 } }, `
 Kotlin Go has two parts: the **Kotlin Go app** on your Android phone, and the **\`kotlingo\` CLI** on your computer.
 Both are released together on [GitHub Releases](${github}/releases) and share a version number.
+
+**[Get Kotlin Go →](/kotlin-go/go/)** picks the right downloads for your SDK.
 
 ${latestPublished ? `## Latest: ${latestPublished.version} (SDK ${latestPublished.sdk})
 
