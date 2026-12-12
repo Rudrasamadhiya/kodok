@@ -70,6 +70,10 @@ Google's Android SDK terms. With no SDK on the computer, it installs one into `~
 `kotlingo start` and `kotlingo build` run it by themselves when something is missing.
 See [The Android SDK](/kotlin-go/get-started/install-cli/#the-android-sdk).
 
+## kotlingo --version
+
+Prints the installed version, such as `kotlingo 0.2.0`. `kotlingo version` and `-v` do the same.
+
 ## Environment
 
 None of these are needed: the installed `kotlingo` brings its own Java and finds or installs the SDK.
@@ -77,6 +81,6 @@ None of these are needed: the installed `kotlingo` brings its own Java and finds
 | Variable | |
 |---|---|
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Use this Android SDK, if the project's `local.properties` names none. |
-| `JAVA_HOME` | Run with this JDK (17 or newer) instead of the bundled one. |
+| `JAVA_HOME` | Run the project's Gradle with this JDK when it is at least as new as the bundled one (Java 21); an older one is passed over, as Android Studio does. |
 | `KOTLINGO_ASCII=1` | Plain ASCII output, for consoles that cannot show UTF-8. |
 | `JAVA_OPTS`, `KOTLINGO_OPTS` | Extra JVM options, like `-Xmx2g`. |

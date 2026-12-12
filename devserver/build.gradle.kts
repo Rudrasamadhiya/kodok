@@ -35,6 +35,9 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
+// kotlingo --version reads this.
+tasks.jar { manifest { attributes("Implementation-Version" to libs.versions.kotlingo.get()) } }
+
 application {
     mainClass.set("dev.kotlingo.devserver.MainKt")
     applicationName = "kotlingo"
