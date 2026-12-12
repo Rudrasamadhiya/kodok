@@ -1,5 +1,6 @@
 ---
-// /go: install the Kotlin Go app and CLI for a chosen SDK, with the app as it looks on a phone.
+// /go: download Kotlin Go, laid out the way Android Studio's and git's sites do it: one button for the
+// visitor's computer up top, then the phone app, every file in a table, and the one-line terminal install.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { Image } from 'astro:assets';
 import appConnecting from '../assets/app-connecting.webp';
@@ -8,42 +9,49 @@ import appHome from '../assets/app-home.webp';
 import appProfileDark from '../assets/app-profile-dark.webp';
 import appProfile from '../assets/app-profile.webp';
 import appRunning from '../assets/app-running.webp';
-import logo from '../assets/logo.svg';
 import QRCode from 'qrcode';
 import CliDownload from '../components/CliDownload.astro';
-import { appFile, asset, installCommands, otherDownloads, pinnedInstallCommands, releases, releasePage } from '../data/releases.mjs';
+import { appFile, asset, installCommands, pinnedInstallCommands, releasePage, releases } from '../data/releases.mjs';
 
-const sdkFiles = import.meta.glob('../data/sdk/*.json', { eager: true, import: 'default' });
-const sdks = Object.values(sdkFiles).sort((a, b) => b.sdk - a.sdk);
 const docs = (path) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
+// The newest release, published or about to be (its links work once it is on GitHub Releases).
+const release = releases[0];
+const v = release.version;
+const apk = asset(v, appFile(v));
+const apkQr = await QRCode.toString(apk, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
+const pinned = pinnedInstallCommands(v);
 
-/** The newest release of each SDK: the APK (with a QR code to scan on the phone) and a CLI per computer. */
-const targets = await Promise.all(sdks.map(async (sdk) => {
-  const release = releases.find((r) => r.sdk === sdk.sdk && r.published);
-  // Before an SDK's first release is published, its coming release: the links work once it is.
-  const shown = release ?? releases.find((r) => r.sdk === sdk.sdk);
-  const apk = shown && asset(shown.version, appFile(shown.version));
-  return {
-    sdk,
-    release,
-    apk,
-    apkQr: apk && (await QRCode.toString(apk, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' })),
-    shown,
-    other: shown ? otherDownloads(shown.version).map((d) => ({ ...d, href: asset(shown.version, d.file) })) : [],
-    pinned: shown && pinnedInstallCommands(shown.version),
-  };
-}));
+/** Every file of the release, as Android Studio's "Download options" table lists them. */
+const options = [
+  { platform: 'Windows', rows: [
+    { name: 'Installer (.exe)', detail: '64-bit · for your user, no administrator rights', file: `kotlingo-${v}-windows-x64-setup.exe` },
+    { name: 'Archive (.zip)', detail: 'Unzip anywhere; the command is bin\\kotlingo.bat', file: `kotlingo-${v}-windows-x64.zip` },
+  ] },
+  { platform: 'macOS', rows: [
+    { name: 'Installer, Apple silicon (.pkg)', detail: 'M1 and newer', file: `kotlingo-${v}-macos-arm64.pkg` },
+    { name: 'Installer, Intel (.pkg)', detail: 'Intel processors', file: `kotlingo-${v}-macos-x64.pkg` },
+    { name: 'Archive, Apple silicon (.tar.gz)', detail: 'What the one-line install uses', file: `kotlingo-${v}-macos-arm64.tar.gz` },
+    { name: 'Archive, Intel (.tar.gz)', detail: 'What the one-line install uses', file: `kotlingo-${v}-macos-x64.tar.gz` },
+  ] },
+  { platform: 'Linux', rows: [
+    { name: '64-bit (.tar.gz)', detail: 'Ubuntu, Debian, Fedora, Arch, openSUSE and other glibc distributions', file: `kotlingo-${v}-linux-x64.tar.gz` },
+    { name: 'ARM 64-bit (.tar.gz)', detail: 'ARM servers and boards', file: `kotlingo-${v}-linux-arm64.tar.gz` },
+  ] },
+  { platform: 'Android', rows: [
+    { name: 'Kotlin Go app (.apk)', detail: `Android ${release.minAndroid} and newer`, file: appFile(v) },
+  ] },
+];
+
 const icons = {
-  phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v16h10V4H7Zm4 13h2v2h-2v-2Z',
-  terminal: 'M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm1 2v12h16V6H4Zm2 2.5L7.4 7.1 12.3 12l-4.9 4.9L6 15.5 9.5 12 6 8.5ZM12 15h6v2h-6v-2Z',
   arrow: 'M5 11h11.6l-4.3-4.3 1.4-1.4L20.4 12l-6.7 6.7-1.4-1.4 4.3-4.3H5v-2Z',
+  download: 'M11 4h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6V4Zm-6 15h14v2H5v-2Z',
   copy: 'M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3Zm-3 4h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 2v10h10V9H5Z',
 };
 /** The terminal tabs: the shell, its one-line install, and what it is run in. */
 const shells = [
   { id: 'powershell', label: 'PowerShell', note: 'Windows Terminal, PowerShell 5.1 or 7, VS Code' },
-  { id: 'cmd', label: 'Command Prompt', note: 'Windows cmd.exe: runs the same installer through PowerShell' },
-  { id: 'unix', label: 'macOS · Linux', note: 'Terminal, iTerm2, any Linux terminal: Ubuntu, Debian, Kali, Mint, Fedora, Arch, openSUSE' },
+  { id: 'cmd', label: 'Command Prompt', note: 'cmd.exe: runs the same installer through PowerShell' },
+  { id: 'unix', label: 'macOS and Linux', note: 'Terminal, iTerm2 and Linux terminals: Ubuntu, Debian, Kali, Mint, Fedora, Arch, openSUSE' },
 ];
 /** Real screens from a phone. Shots with a dark version follow the site's theme. */
 const gallery = [
@@ -52,209 +60,156 @@ const gallery = [
   { light: appConnecting, title: 'A rocket while it loads', text: 'Projects without an icon get one from the Launch series.', alt: 'Kotlin Go connecting to a dev server, with the blue rocket loader' },
   { light: appProfile, dark: appProfileDark, title: 'Light, dark and yours', text: 'A local profile with your projects and settings. No account.', alt: "Kotlin Go's Profile screen with projects and settings" },
 ];
-
 const steps = [
-  { title: 'Install the app', text: 'Kotlin Go on your phone, the CLI on your computer.' },
-  { title: 'Start your project', text: 'Run kotlingo start in any Gradle Compose project.', code: 'kotlingo start' },
+  { title: 'Install', text: 'The CLI on your computer, the Kotlin Go app on your phone.' },
+  { title: 'Start your project', text: 'In any Gradle Compose project:', code: 'kotlingo start' },
   { title: 'Open it on the phone', text: 'Tap it under "On this network", or scan the QR code.' },
 ];
 ---
 
 <StarlightPage
-  frontmatter={{ title: 'Get Kotlin Go', description: 'Install the Kotlin Go app on your Android phone and the kotlingo CLI on your computer.', template: 'splash' }}
+  frontmatter={{ title: 'Download Kotlin Go', description: 'Download the kotlingo CLI for Windows, macOS or Linux and the Kotlin Go app for Android.', template: 'splash' }}
   hasSidebar={false}
 >
-  <div class="go">
-    <section class="intro">
-      <div class="badge" data-enter>
-        <img src={logo.src} alt="" width="28" height="28" />
-        <span>Kotlin Go</span>
-        <span class="pill">SDK {sdks[0].sdk}</span>
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow" data-enter>Kotlin Go {v} · SDK {release.sdk}</p>
+        <h1 data-enter>Download Kotlin Go</h1>
+        <p class="lede" data-enter>Run your Compose app on your Android phone and see every save in seconds. The CLI brings its own Java, so there is nothing else to install.</p>
+        <div data-enter><CliDownload variant="hero" release={release} /></div>
+        <p class="links" data-enter>
+          <a href={docs('download/changelog/')}>Release notes</a>
+          <a href="#options">Other platforms</a>
+          <a href={docs('get-started/quick-start/')}>Quick start</a>
+        </p>
       </div>
-      <h1 data-enter>Your Compose app, <em>live</em> on your phone.</h1>
-      <p class="lede" data-enter>Save a file on your PC and see it on the phone in seconds. One app for every project, no USB, no install per change.</p>
-
-      <div class="panel" data-enter>
-        <div class="panel-head">
-          <span>Install</span>
-          <label>
-            <span class="sr-only">SDK version</span>
-            <select id="sdk-picker">
-              {targets.map(({ sdk }, i) => <option value={sdk.sdk}>SDK {sdk.sdk}{i === 0 ? ' · latest' : ''}</option>)}
-            </select>
-          </label>
-        </div>
-
-        {targets.map(({ sdk, release, shown, apk, apkQr, other, pinned }, i) => (
-          <div class="rows" data-sdk={sdk.sdk} hidden={i !== 0}>
-            <div class="row app">
-              <span class="tile violet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.phone} /></svg></span>
-              <span class="what">
-                <strong>Kotlin Go app</strong>
-                <small>Android {sdk.minAndroid} and newer · on an emulator, drag the APK onto its window</small>
-                {apk
-                  ? <a class="action" href={apk} download>Download APK · v{shown.version}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg></a>
-                  : <a class="action muted" href={docs('get-started/install-app/')}>Build from source<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg></a>}
-              </span>
-              {apkQr && (
-                <figure class="qr">
-                  <Fragment set:html={apkQr} />
-                  <figcaption>Scan with your phone</figcaption>
-                </figure>
-              )}
-            </div>
-
-            <div class="row cli">
-              <span class="tile orange"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.terminal} /></svg></span>
-              <span class="what">
-                <strong>kotlingo for your computer</strong>
-                <small>Brings its own Java and sets up the Android SDK on first start: nothing else to install</small>
-              </span>
-            </div>
-            <div class="direct">
-              <CliDownload release={shown} />
-            </div>
-            {shown && (
-              <div class="terminal">
-                <p class="terminal-head">Or install from a terminal <small>with the animated installer, checksum checked</small></p>
-                <div class="tabs" role="tablist">
-                  {shells.map((s, k) => <button type="button" role="tab" data-shell={s.id} aria-selected={k === 0 ? 'true' : 'false'}>{s.label}</button>)}
-                </div>
-                {shells.map((s, k) => (
-                  <div class="command" data-shell={s.id} hidden={k !== 0}>
-                    <code>{installCommands[s.id]}</code>
-                    <button type="button" class="copy" data-copy={installCommands[s.id]} aria-label="Copy the command"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.copy} /></svg><span>Copy</span></button>
-                    <small>{s.note}</small>
-                  </div>
-                ))}
-                <details class="pinned">
-                  <summary>Install exactly v{shown.version} instead of the latest</summary>
-                  <p>macOS · Linux</p>
-                  <code>{pinned.unix}</code>
-                  <p>PowerShell</p>
-                  <code>{pinned.powershell}</code>
-                </details>
-              </div>
-            )}
-            {shown && (
-              <details class="files">
-                <summary>All files in v{shown.version}</summary>
-                <ul>
-                  {other.map((d) => <li><a href={d.href}>{d.name}</a><small>{d.detail}</small></li>)}
-                  <li><a href={releasePage(shown.version)}>Release v{shown.version} on GitHub</a><small>Notes and every file</small></li>
-                </ul>
-              </details>
-            )}
-            <p class="meta">
-              <span>Version {shown.version}{release ? '' : ' · publishing soon'}</span>
-              <span>Kotlin {sdk.kotlin}</span>
-              <span>Compose BOM {sdk.composeBom}</span>
-              <a href={docs(`reference/sdk/${sdk.sdk}/`)}>What's in SDK {sdk.sdk}</a>
-            </p>
+      <div class="stage" aria-hidden="true">
+        <div class="glow"></div>
+        <div class="device">
+          <div class="screen">
+            <span class="camera"></span>
+            <Image src={appHomeDark} alt="" widths={[280, 560]} sizes="280px" loading="eager" />
           </div>
-        ))}
-      </div>
-
-      <a class="next" href={docs('build/development/')} data-enter>
-        <span>
-          <strong>Need native code, Hilt or Firebase?</strong>
-          <small>Make a development build of your own app. Still live on every save.</small>
-        </span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg>
-      </a>
-      <p class="all"><a href={docs('download/app-versions/')}>All app and CLI versions</a> · <a href={docs('download/changelog/')}>Changelog</a></p>
-    </section>
-
-    <section class="stage" aria-label="The Kotlin Go app">
-      <div class="glow" aria-hidden="true"></div>
-      <div class="device">
-        <span class="btn power" aria-hidden="true"></span>
-        <span class="btn vol" aria-hidden="true"></span>
-        <div class="screen">
-          <span class="camera" aria-hidden="true"></span>
-          <Image src={appHome} alt="Kotlin Go's Projects screen: Scan QR code, Enter link, and a project found on the network" widths={[300, 600]} sizes="300px" />
         </div>
       </div>
-      <div class="float toast" aria-hidden="true">
-        <span class="dot"></span>
-        <span><strong>Updated on the phone</strong><small>MainScreen.kt saved</small></span>
-      </div>
-      <div class="float term" aria-hidden="true">
-        <code><b>$</b> kotlingo start</code>
-        <code class="dim">Kotlin Go · MyApp · SDK 1</code>
-        <code class="ok">● Phone connected</code>
-      </div>
-    </section>
-  </div>
-
-  <section class="gallery" data-reveal>
-    <h2>See it on your phone</h2>
-    <p>Real captures from Kotlin Go {releases[0].version} on an Android phone. Only the profile name is hidden.</p>
-    <ul data-reveal="stagger">
-      {gallery.map((shot) => (
-        <li>
-          <div class="mini">
-            <Image class:list={['shot', { 'has-dark': shot.dark }]} src={shot.light} alt={shot.alt} widths={[240, 480]} sizes="240px" />
-            {shot.dark && <Image class="shot dark" src={shot.dark} alt={shot.alt} widths={[240, 480]} sizes="240px" />}
-          </div>
-          <strong>{shot.title}</strong>
-          <small>{shot.text}</small>
-        </li>
-      ))}
-    </ul>
+    </div>
   </section>
 
-  <ol class="steps" data-reveal="stagger">
-    {steps.map((step, i) => (
-      <li>
-        <span class="num">{i + 1}</span>
-        <strong>{step.title}</strong>
-        <p>{step.text}</p>
-        {step.code && <code>{step.code}</code>}
-      </li>
-    ))}
-  </ol>
+  <div class="body">
+    <section class="phone" data-reveal>
+      <div>
+        <h2>The app for your phone</h2>
+        <p>Kotlin Go runs every project you start with <code>kotlingo start</code>. Install it once; no USB or developer options needed.</p>
+        <a class="button" href={apk} download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.download} /></svg>
+          Download the APK
+        </a>
+        <p class="note">Android {release.minAndroid} and newer · v{v}{release.published ? '' : ' · publishing soon'} · On an emulator, drag the APK onto its window.</p>
+      </div>
+      <figure class="qr">
+        <Fragment set:html={apkQr} />
+        <figcaption>Scan with your phone's camera</figcaption>
+      </figure>
+    </section>
+
+    <section id="options" class="options" data-reveal>
+      <h2>Download options</h2>
+      <p class="intro">Every file of Kotlin Go {v}.{release.published ? '' : ' They download once the release is published on GitHub.'} The installers bring their own Java and set up the Android SDK on first start.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Platform</th><th>Package</th><th>File</th></tr></thead>
+        <tbody>
+          {options.map((group) => group.rows.map((row, i) => (
+            <tr>
+              {i === 0 && <th scope="rowgroup" rowspan={group.rows.length}>{group.platform}</th>}
+              <td>{row.name}<small>{row.detail}</small></td>
+              <td><a href={asset(v, row.file)} download><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.download} /></svg>{row.file}</a></td>
+            </tr>
+          )))}
+        </tbody>
+      </table></div>
+      <p class="after">
+        <a href={asset(v, 'SHA256SUMS.txt')}>SHA-256 checksums</a>
+        <a href={releasePage(v)}>Release on GitHub</a>
+        <a href={docs('download/cli-versions/')}>Older versions</a>
+      </p>
+    </section>
+
+    <section class="terminal" data-reveal>
+      <h2>Or install from a terminal</h2>
+      <p class="intro">One line downloads the latest CLI, checks its checksum and puts <code>kotlingo</code> on your PATH, with no administrator rights.</p>
+      <div class="tabs" role="tablist">
+        {shells.map((s, k) => <button type="button" role="tab" data-shell={s.id} aria-selected={k === 0 ? 'true' : 'false'}>{s.label}</button>)}
+      </div>
+      {shells.map((s, k) => (
+        <div class="command" data-shell={s.id} hidden={k !== 0}>
+          <code>{installCommands[s.id]}</code>
+          <button type="button" class="copy" data-copy={installCommands[s.id]}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.copy} /></svg><span>Copy</span></button>
+          <small>{s.note}</small>
+        </div>
+      ))}
+      <details class="pinned">
+        <summary>Install exactly v{v}</summary>
+        <p>macOS and Linux</p>
+        <pre><code>{pinned.unix}</code></pre>
+        <p>PowerShell</p>
+        <pre><code>{pinned.powershell}</code></pre>
+      </details>
+    </section>
+
+    <section class="gallery" data-reveal>
+      <h2>See it on your phone</h2>
+      <p class="intro">Real captures from Kotlin Go {v} on an Android phone.</p>
+      <ul data-reveal="stagger">
+        {gallery.map((shot) => (
+          <li>
+            <div class="mini">
+              <Image class:list={['shot', { 'has-dark': shot.dark }]} src={shot.light} alt={shot.alt} widths={[240, 480]} sizes="240px" />
+              {shot.dark && <Image class="shot dark" src={shot.dark} alt={shot.alt} widths={[240, 480]} sizes="240px" />}
+            </div>
+            <strong>{shot.title}</strong>
+            <small>{shot.text}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="start" data-reveal>
+      <h2>Start in three steps</h2>
+      <ol data-reveal="stagger">
+        {steps.map((step, i) => (
+          <li>
+            <span class="num">{i + 1}</span>
+            <strong>{step.title}</strong>
+            <p>{step.text}</p>
+            {step.code && <code>{step.code}</code>}
+          </li>
+        ))}
+      </ol>
+      <a class="next" href={docs('build/development/')}>
+        <span><strong>Need native code, Hilt or Firebase?</strong><small>Make a development build of your own app, still live on every save.</small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.arrow} /></svg>
+      </a>
+    </section>
+  </div>
 </StarlightPage>
 
 <script>
-  import { animate, stagger } from 'motion';
+  import { animate } from 'motion';
   import { enter, reducedMotion, reveal } from '../scripts/reveal';
 
   enter('[data-enter]');
-  if (reducedMotion()) {
-    animate('.stage .device, .stage .float', { opacity: [0, 1] }, { duration: 0.6, delay: stagger(0.15, { startDelay: 0.2 }) });
-  } else {
-    animate('.stage .device', { opacity: [0, 1], y: [60, 0], rotateZ: [-6, -2] }, { type: 'spring', bounce: 0.25, duration: 1.1, delay: 0.25 });
-    animate('.stage .float', { opacity: [0, 1], scale: [0.85, 1] }, { duration: 0.5, delay: stagger(0.2, { startDelay: 0.9 }) });
-    animate('.stage .toast', { y: [0, -8, 0] }, { duration: 4, repeat: Infinity, ease: 'easeInOut', delay: 1.5 });
-    animate('.stage .term', { y: [0, 8, 0] }, { duration: 5, repeat: Infinity, ease: 'easeInOut', delay: 1.5 });
-
-    // The phone tilts towards the cursor.
-    const stage = document.querySelector<HTMLElement>('.stage');
-    const device = document.querySelector<HTMLElement>('.stage .device');
-    if (stage && device && matchMedia('(pointer: fine)').matches) {
-      stage.addEventListener('pointermove', (event) => {
-        const box = stage.getBoundingClientRect();
-        const x = (event.clientX - box.left) / box.width - 0.5;
-        const y = (event.clientY - box.top) / box.height - 0.5;
-        animate(device, { rotateY: x * 16, rotateX: -y * 12, rotateZ: -2 }, { type: 'spring', stiffness: 120, damping: 18 });
-      });
-      stage.addEventListener('pointerleave', () => {
-        animate(device, { rotateY: 0, rotateX: 0, rotateZ: -2 }, { type: 'spring', stiffness: 90, damping: 16 });
-      });
-    }
-  }
+  animate('.hero .device', reducedMotion() ? { opacity: [0, 1] } : { opacity: [0, 1], y: [48, 0], rotateZ: [-6, -3] }, { type: 'spring', bounce: 0.2, duration: 1.1, delay: 0.2 });
   reveal();
 
-  // Terminal tabs: Windows visitors start on PowerShell, others on macOS · Linux.
-  const platform = ((navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.platform).toLowerCase();
+  // Terminal tabs: Windows visitors start on PowerShell, others on macOS and Linux.
   const showShell = (id: string) => {
     document.querySelectorAll<HTMLElement>('.terminal [data-shell]').forEach((el) => {
       if (el instanceof HTMLButtonElement) el.setAttribute('aria-selected', String(el.dataset.shell === id));
       else el.hidden = el.dataset.shell !== id;
     });
   };
-  if (!platform.includes('win')) showShell('unix');
+  if (!/Windows/i.test(navigator.userAgent)) showShell('unix');
   document.querySelectorAll<HTMLButtonElement>('.terminal .tabs button').forEach((tab) => {
     tab.addEventListener('click', () => showShell(tab.dataset.shell ?? 'powershell'));
   });
@@ -268,160 +223,116 @@ const steps = [
       }
     });
   });
-
-  const picker = document.querySelector<HTMLSelectElement>('#sdk-picker');
-  picker?.addEventListener('change', () => {
-    document.querySelectorAll<HTMLElement>('.go .rows[data-sdk]').forEach((rows) => {
-      rows.hidden = rows.dataset.sdk !== picker.value;
-    });
-  });
 </script>
 
 <style>
   /* The page's own headline replaces Starlight's title bar. */
   :global(.content-panel:has(> .sl-container > h1#_top)) { display: none; }
-  :global(.content-panel) { border-top: 0; }
+  :global(.content-panel) { border-top: 0; padding-top: 0; }
+  :global(body) { overflow-x: clip; }
+  :global(.sl-markdown-content) .hero, .body :global(*) { margin-top: 0; }
 
-  .go { --radius: 20px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 4rem; align-items: center; max-width: 74rem; margin: 2rem auto 0; }
-  .go :global(*), .steps :global(*) { margin-top: 0; }
+  /* ---- Hero: a dark band, one button, the app on a phone (as Android Studio's page) */
+  .hero { width: 100vw; margin-left: calc(50% - 50vw); background:
+      radial-gradient(60rem 30rem at 85% 20%, rgb(127 82 255 / 0.28), transparent 60%),
+      radial-gradient(40rem 24rem at 70% 100%, rgb(255 120 60 / 0.14), transparent 60%),
+      #0d0c14; color: #f3f1fa; overflow: hidden; }
+  .hero-inner { max-width: 72rem; margin: 0 auto; padding: 4.5rem 1.5rem 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 3rem; align-items: center; }
+  .hero-copy { padding-bottom: 4.5rem; }
+  .eyebrow { margin: 0 0 1rem; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #b9a6ff; }
+  .hero h1 { margin: 0 0 1.1rem; font-size: clamp(2.4rem, 4.6vw, 3.75rem); line-height: 1.02; letter-spacing: -0.04em; font-weight: 700; color: #fff; }
+  .lede { margin: 0 0 2.25rem; max-width: 33rem; font-size: 1.15rem; line-height: 1.6; color: #bdb8cf; }
+  .links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1.75rem 0 0; font-size: 0.95rem; }
+  .links a { color: #e4dcff; text-decoration: none; border-bottom: 1px solid rgb(228 220 255 / 0.35); padding-bottom: 1px; }
+  .links a:hover { color: #fff; border-color: #fff; }
+  .stage { position: relative; align-self: end; display: grid; justify-items: center; perspective: 1200px; }
+  .glow { position: absolute; inset: 10% 0 0; background: radial-gradient(closest-side, rgb(127 82 255 / 0.45), transparent); filter: blur(20px); }
+  .device { position: relative; width: 280px; margin-bottom: -5.5rem; padding: 10px; border-radius: 44px; background: linear-gradient(145deg, #34353f, #121318); box-shadow: inset 0 0 0 1.5px #464855, 0 50px 90px -30px rgb(0 0 0 / 0.8); transform: rotate(-3deg); }
+  .screen { position: relative; overflow: hidden; border-radius: 35px; background: #121318; padding-top: 28px; }
+  .screen :global(img) { display: block; width: 100%; height: auto; }
+  .camera { position: absolute; top: 9px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #222; }
 
-  .badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.5rem 0.35rem 0.4rem; border: 1px solid var(--sl-color-hairline); border-radius: 999px; font-weight: 600; color: var(--sl-color-white); background: var(--sl-color-bg-nav); }
-  .badge img { border-radius: 8px; background: #f7f6fb; }
-  .pill { font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--sl-color-accent-low); color: var(--sl-color-text-accent); }
-  h1 { font-size: clamp(2.4rem, 5vw, 3.75rem); line-height: 1.02; letter-spacing: -0.035em; font-weight: 700; margin: 1.5rem 0 1.25rem; color: var(--sl-color-white); }
-  h1 em { font-style: normal; color: var(--sl-color-text-accent); }
-  .lede { font-size: 1.15rem; line-height: 1.6; color: var(--sl-color-gray-2); max-width: 34rem; margin-bottom: 2.25rem; }
+  /* ---- Sections */
+  .body { max-width: 72rem; margin: 0 auto; padding: 0 0.5rem; }
+  .body section { margin-top: 5rem; }
+  .body h2 { margin: 0 0 0.6rem; font-size: clamp(1.7rem, 3vw, 2.25rem); letter-spacing: -0.03em; color: var(--sl-color-white); }
+  .intro { margin: 0 0 1.75rem; max-width: 44rem; color: var(--sl-color-gray-2); line-height: 1.6; }
+  .after { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin: 1.1rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  .body svg { fill: currentColor; flex: none; }
 
-  .panel { border: 1px solid var(--sl-color-hairline); border-radius: var(--radius); background: var(--sl-color-bg-nav); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(30 20 70 / 0.18); overflow: hidden; }
-  .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--sl-color-hairline); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sl-color-gray-3); }
-  .panel-head select { font: inherit; font-size: 0.9rem; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--sl-color-white); background: var(--sl-color-bg); border: 1px solid var(--sl-color-gray-5); border-radius: 10px; padding: 0.35rem 0.7rem; cursor: pointer; }
+  .phone { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.5rem; align-items: center; padding: 2.25rem 2.5rem; border: 1px solid var(--sl-color-hairline); border-radius: 22px; background: var(--sl-color-bg-nav); }
+  .phone p { color: var(--sl-color-gray-2); line-height: 1.6; max-width: 34rem; margin: 0 0 1.5rem; }
+  .button { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1.3rem; border-radius: 999px; background: var(--sl-color-accent); color: #fff; font-weight: 600; text-decoration: none; transition: filter 0.15s; }
+  .button:hover { color: #fff; filter: brightness(1.1); }
+  .button svg { width: 18px; height: 18px; }
+  .phone .note { margin: 0.9rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  .qr { margin: 0; display: grid; justify-items: center; gap: 0.6rem; padding: 1rem; border-radius: 16px; background: #fff; border: 1px solid var(--sl-color-hairline); }
+  .qr :global(svg) { width: 132px; height: 132px; display: block; }
+  .qr figcaption { font-size: 0.75rem; font-weight: 600; color: #444; }
 
-  .row { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; text-decoration: none; color: inherit; transition: background 0.15s; }
-  .row + .row { border-top: 1px solid var(--sl-color-hairline); }
-  .row:hover { background: var(--sl-color-accent-low); }
-  .tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
-  .tile svg { width: 22px; height: 22px; }
-  .violet { background: #efe9ff; fill: #6a3ff5; }
-  .blue { background: #e6f0ff; fill: #2f6fe4; }
-  .orange { background: #fff0e3; fill: #e2661d; }
-  :global([data-theme='dark']) .violet { background: #2b2347; fill: #b49bff; }
-  :global([data-theme='dark']) .blue { background: #1b2a45; fill: #7fb0ff; }
-  :global([data-theme='dark']) .orange { background: #3a2617; fill: #ffa766; }
-  .what { flex: 1; display: flex; flex-direction: column; gap: 0.1rem; }
-  .what strong { color: var(--sl-color-white); font-size: 1.02rem; }
-  .what small { color: var(--sl-color-gray-3); }
-  .action { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap; padding: 0.45rem 0.9rem; border-radius: 999px; background: var(--sl-color-accent); color: #fff; }
-  .action svg { width: 16px; height: 16px; fill: currentColor; transition: transform 0.15s; }
-  .row:hover .action svg { transform: translateX(3px); }
-  .action.muted { background: transparent; color: var(--sl-color-gray-2); border: 1px solid var(--sl-color-gray-5); }
+  .scroll { overflow-x: auto; }
+  .options table { width: 100%; border-collapse: collapse; display: table; font-size: 0.95rem; }
+  .options th, .options td { padding: 0.85rem 1rem; text-align: left; vertical-align: middle; border: 0; border-bottom: 1px solid var(--sl-color-hairline); }
+  .options thead th { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sl-color-gray-3); background: none; }
+  .options tbody th { color: var(--sl-color-white); font-weight: 600; vertical-align: top; width: 9rem; background: none; }
+  .options td small { display: block; font-size: 0.8rem; color: var(--sl-color-gray-3); }
+  .options td a { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--sl-font-mono); font-size: 0.85rem; text-decoration: none; overflow-wrap: anywhere; }
+  .options td a svg { width: 16px; height: 16px; }
+  .options td a:hover { text-decoration: underline; }
 
-  .row.app, .row.cli { align-items: flex-start; }
-  .row.app .what { align-items: flex-start; }
-  .row.app .action { margin-top: 0.6rem; text-decoration: none; }
-  .row.app:hover, .row.cli:hover { background: none; }
-  .row.cli { border-top: 1px solid var(--sl-color-hairline); padding-bottom: 0.4rem; }
-  .qr { flex: none; margin: 0; display: grid; justify-items: center; gap: 0.35rem; padding: 0.55rem; border-radius: 14px; background: #fff; border: 1px solid var(--sl-color-hairline); }
-  .qr :global(svg) { width: 104px; height: 104px; display: block; }
-  .qr figcaption { font-size: 0.72rem; font-weight: 600; color: #444; }
-  /* On a phone the APK button is the way in; a code to scan with that same phone is no use. */
-  @media (max-width: 40rem) { .qr { display: none; } }
-  .direct { padding: 0 1.25rem 0.2rem calc(1.25rem + 44px + 1rem); }
-  .direct :global(.cli-download) { margin: 0.2rem 0 1rem; }
-  @media (max-width: 30rem) { .direct { padding-left: 1.25rem; } }
-  .terminal { margin: 0 1.25rem 1rem; font-size: var(--sl-text-sm); }
-  .terminal-head { margin: 0.2rem 0 0.6rem; color: var(--sl-color-white); font-weight: 600; }
-  .terminal-head small { font-weight: 400; color: var(--sl-color-gray-3); margin-left: 0.3rem; }
   .tabs { display: flex; gap: 0.25rem; margin-bottom: -1px; }
-  .tabs button { font: inherit; font-size: 0.8rem; font-weight: 600; padding: 0.4rem 0.8rem; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; color: var(--sl-color-gray-3); cursor: pointer; }
+  .tabs button { font: inherit; font-size: 0.85rem; font-weight: 600; padding: 0.5rem 1rem; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; background: none; color: var(--sl-color-gray-3); cursor: pointer; }
   .tabs button[aria-selected='true'] { background: #121318; border-color: #262833; color: #e8e8f0; }
-  .command { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.3rem 0.6rem; padding: 0.7rem 0.8rem; border-radius: 0 10px 10px 10px; background: #121318; border: 1px solid #262833; }
+  .command { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.8rem; padding: 1rem 1.1rem; border-radius: 0 14px 14px 14px; background: #121318; border: 1px solid #262833; }
   .command[hidden] { display: none; }
-  .command code { background: none; padding: 0; color: #e8e8f0; font-size: 0.78rem; overflow-x: auto; white-space: nowrap; }
-  .command small { grid-column: 1 / -1; color: #8b8ea0; font-size: 0.74rem; }
-  .copy { display: inline-flex; align-items: center; gap: 0.3rem; font: inherit; font-size: 0.74rem; font-weight: 600; padding: 0.3rem 0.6rem; border-radius: 7px; border: 1px solid #343747; background: #1c1e27; color: #e8e8f0; cursor: pointer; }
+  .command code { background: none; padding: 0; color: #e8e8f0; font-size: 0.85rem; overflow-x: auto; white-space: nowrap; }
+  .command small { grid-column: 1 / -1; color: #8b8ea0; font-size: 0.78rem; }
+  .copy { display: inline-flex; align-items: center; gap: 0.35rem; font: inherit; font-size: 0.78rem; font-weight: 600; padding: 0.4rem 0.75rem; border-radius: 8px; border: 1px solid #343747; background: #1c1e27; color: #e8e8f0; cursor: pointer; }
   .copy:hover { border-color: #a98bff; }
-  .copy svg { width: 14px; height: 14px; fill: currentColor; }
-  .pinned, .files { margin-top: 0.7rem; font-size: var(--sl-text-sm); }
-  .pinned summary, .files summary { cursor: pointer; color: var(--sl-color-gray-2); font-weight: 600; }
-  .pinned p { margin: 0.6rem 0 0.25rem; color: var(--sl-color-gray-3); }
-  .pinned code { display: block; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--sl-color-bg); border: 1px solid var(--sl-color-hairline); overflow-x: auto; white-space: nowrap; }
-  .files { margin: 0 1.25rem 1rem; }
-  .files ul { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.35rem; }
-  .files li { display: flex; flex-wrap: wrap; gap: 0 0.6rem; margin: 0; }
-  .files li a { color: var(--sl-color-text-accent); font-weight: 600; }
-  .files li small { color: var(--sl-color-gray-3); }
-  .meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0; padding: 0.85rem 1.25rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); background: var(--sl-color-bg); border-top: 1px solid var(--sl-color-hairline); }
-  .meta .soon { color: var(--sl-color-text-accent); font-weight: 600; }
-  .meta a { margin-left: auto; color: var(--sl-color-text-accent); font-weight: 600; text-decoration: none; }
+  .copy svg { width: 14px; height: 14px; }
+  .pinned { margin-top: 1rem; font-size: var(--sl-text-sm); }
+  .pinned summary { cursor: pointer; color: var(--sl-color-text-accent); font-weight: 600; }
+  .pinned p { margin: 0.9rem 0 0.35rem; color: var(--sl-color-gray-3); }
+  .pinned pre { margin: 0; padding: 0.75rem 1rem; border-radius: 10px; background: #121318; border: 1px solid #262833; overflow-x: auto; }
+  .pinned code { background: none; padding: 0; color: #e8e8f0; font-size: 0.8rem; }
 
-  .next { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius); border: 1px dashed var(--sl-color-gray-5); text-decoration: none; color: inherit; transition: border-color 0.15s; }
+  .gallery ul { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
+  .gallery li { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-align: center; }
+  .mini { width: 100%; max-width: 220px; padding: 7px; margin-bottom: 1rem; border-radius: 34px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 24px 48px -24px rgb(30 15 80 / 0.5); }
+  .mini :global(.shot) { display: block; width: 100%; height: auto; border-radius: 27px; }
+  .mini :global(.shot.dark), :global([data-theme='dark']) .mini :global(.shot.has-dark) { display: none; }
+  :global([data-theme='dark']) .mini :global(.shot.dark) { display: block; }
+  .gallery strong { color: var(--sl-color-white); }
+  .gallery small { color: var(--sl-color-gray-3); max-width: 15rem; line-height: 1.45; }
+
+  .start ol { list-style: none; padding: 0; margin: 1.75rem 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .start li { padding: 1.4rem 1.5rem; border-radius: 18px; border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg-nav); }
+  .num { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-bottom: 0.8rem; border-radius: 50%; background: var(--sl-color-accent-low); color: var(--sl-color-text-accent); font-weight: 700; font-size: 0.85rem; }
+  .start strong { display: block; margin-bottom: 0.3rem; color: var(--sl-color-white); }
+  .start p { margin: 0 0 0.6rem; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
+  .next { display: flex; align-items: center; gap: 1rem; margin: 1rem 0 4rem; padding: 1.1rem 1.4rem; border-radius: 18px; border: 1px dashed var(--sl-color-gray-5); text-decoration: none; color: inherit; }
   .next:hover { border-color: var(--sl-color-accent); }
   .next span { flex: 1; display: flex; flex-direction: column; }
   .next strong { color: var(--sl-color-white); }
   .next small { color: var(--sl-color-gray-3); }
-  .next svg { width: 20px; height: 20px; fill: var(--sl-color-text-accent); }
-  .all { margin: 1rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
-  .all a { color: var(--sl-color-gray-2); }
-
-  .stage { perspective: 1200px; position: relative; display: grid; place-items: center; padding: 2rem 0 3rem; min-height: 40rem; }
-  .glow { position: absolute; inset: 8% 4%; border-radius: 40px; background:
-      radial-gradient(circle at 30% 25%, rgb(127 82 255 / 0.28), transparent 55%),
-      radial-gradient(circle at 75% 75%, rgb(255 140 60 / 0.18), transparent 50%),
-      radial-gradient(var(--sl-color-gray-5) 1px, transparent 1px) 0 0 / 18px 18px; mask-image: radial-gradient(closest-side, #000 60%, transparent); }
-  .device { position: relative; width: 300px; padding: 11px; border-radius: 46px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 40px 80px -30px rgb(30 15 80 / 0.55), 0 12px 24px -12px rgb(0 0 0 / 0.4); transform: rotate(-2deg); }
-  .screen { position: relative; border-radius: 36px; overflow: hidden; background: #f7f6fb; padding-top: 30px; }
-  .screen :global(img) { display: block; width: 100%; height: auto; }
-  .camera { position: absolute; top: 10px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #111; box-shadow: 0 0 0 2px #222; z-index: 1; }
-  .btn { position: absolute; right: -3px; width: 3px; border-radius: 0 3px 3px 0; background: #2a2b33; }
-  .power { top: 120px; height: 56px; }
-  .vol { top: 200px; height: 90px; }
-
-  .float { position: absolute; border-radius: 16px; background: var(--sl-color-bg-nav); border: 1px solid var(--sl-color-hairline); box-shadow: 0 16px 40px -16px rgb(20 10 60 / 0.35); }
-  .toast { top: 16%; right: 0; display: flex; align-items: center; gap: 0.7rem; padding: 0.75rem 1rem; }
-  .toast span:last-child { display: flex; flex-direction: column; }
-  .toast strong { color: var(--sl-color-white); font-size: 0.9rem; }
-  .toast small { color: var(--sl-color-gray-3); font-size: 0.75rem; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgb(34 197 94 / 0.2); }
-  .term { bottom: 12%; left: 0; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.85rem 1.1rem; background: #121318; border-color: #262833; }
-  .term code { font-size: 0.78rem; background: none; padding: 0; color: #e8e8f0; }
-  .term b { color: #a98bff; }
-  .term .dim { color: #8b8ea0; }
-  .term .ok { color: #5ee08e; }
-
-  .gallery { max-width: 74rem; margin: 5rem auto 0; text-align: center; }
-  .gallery h2 { font-size: clamp(1.8rem, 3.5vw, 2.5rem); letter-spacing: -0.03em; color: var(--sl-color-white); margin-bottom: 0.5rem; }
-  .gallery > p { color: var(--sl-color-gray-3); margin-bottom: 2.5rem; }
-  .gallery ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
-  .gallery li { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; }
-  .mini { width: 100%; max-width: 230px; padding: 7px; margin-bottom: 1rem; border-radius: 34px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 24px 48px -24px rgb(30 15 80 / 0.5); transition: transform 0.25s ease; }
-  .gallery li:nth-child(even) .mini { transform: translateY(1.5rem); }
-  .gallery li:hover .mini { transform: translateY(-6px); }
-  .gallery li:nth-child(even):hover .mini { transform: translateY(calc(1.5rem - 6px)); }
-  .mini :global(.shot) { display: block; width: 100%; height: auto; border-radius: 27px; }
-  .mini :global(.shot.dark), :global([data-theme='dark']) .mini :global(.shot.has-dark) { display: none; }
-  :global([data-theme='dark']) .mini :global(.shot.dark) { display: block; }
-  .gallery li:nth-child(even) strong { margin-top: 1.5rem; }
-  .gallery strong { color: var(--sl-color-white); }
-  .gallery small { color: var(--sl-color-gray-3); max-width: 15rem; line-height: 1.45; }
-
-  .steps { list-style: none; padding: 0; margin: 3rem auto 1rem; max-width: 74rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-  .steps li { padding: 1.25rem 1.4rem; border-radius: var(--radius, 20px); border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg-nav); }
-  .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sl-color-accent-low); color: var(--sl-color-text-accent); font-weight: 700; font-size: 0.85rem; margin-bottom: 0.75rem; }
-  .steps strong { display: block; color: var(--sl-color-white); margin-bottom: 0.3rem; }
-  .steps p { color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); margin: 0 0 0.6rem; }
-  .steps code { font-size: 0.8rem; }
+  .next svg { width: 20px; height: 20px; color: var(--sl-color-text-accent); }
 
   @media (max-width: 56rem) {
-    .go { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-    .stage { min-height: 0; }
-    .steps { grid-template-columns: 1fr; }
+    .hero-inner { grid-template-columns: minmax(0, 1fr); padding-top: 3rem; }
+    .hero-copy { padding-bottom: 1rem; }
+    .device { width: 240px; margin-bottom: -4rem; }
+    .phone { grid-template-columns: minmax(0, 1fr); padding: 1.75rem; }
     .gallery ul { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2.5rem; }
+    .start ol { grid-template-columns: 1fr; }
   }
-  @media (max-width: 30rem) {
-    .float { display: none; }
-    .row { flex-wrap: wrap; }
-    .action { margin-left: calc(44px + 1rem); }
-    .device { width: 260px; transform: none; }
-    .meta a { margin-left: 0; }
+  @media (max-width: 40rem) {
+    .qr { display: none; }
+    /* Each file on its own: platform, package, then the link. */
+    .options thead { display: none; }
+    .options table, .options tbody, .options tr, .options th, .options td { display: block; width: auto; }
+    .options tbody th { padding: 1.5rem 0 0.25rem; border: 0; font-size: 1.05rem; }
+    .options td { padding: 0 0 0.35rem; border: 0; }
+    .options tr { padding-bottom: 0.9rem; border-bottom: 1px solid var(--sl-color-hairline); }
+    .options tr + tr { padding-top: 0.9rem; }
   }
 </style>
