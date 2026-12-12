@@ -16,7 +16,10 @@
         "Development builds: your own app plus Kotlin Go's dev client, updated live by `kotlingo start --dev-client`.",
         "`kotlingo mcp`: an MCP server so AI agents can read and drive the app on the phone.",
         "SDK 1: Compose, Material 3, Navigation, Lifecycle, CameraX, Coil, DataStore, Media3, ZXing and more built in.",
-        "Local profile with your projects and settings, light and dark themes, the Launch icon system."
+        "Local profile with your projects and settings, light and dark themes, the Launch icon system.",
+        "Installers for Windows, macOS and Linux with their own Java; `kotlingo setup` installs the Android SDK parts Kotlin Go needs.",
+        "Fast restarts: Gradle is skipped while build files are unchanged, and compiled code is kept.",
+        "Clearer terminal: one live build line, grouped errors with hints and a saved log, ASCII output where UTF-8 is not available."
       ]
     }
   ]

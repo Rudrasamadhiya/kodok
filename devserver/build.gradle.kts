@@ -42,9 +42,84 @@ application {
     applicationDefaultJvmArgs = listOf("-Xmx1g", "-XX:+UseSerialGC", "-Dstdout.encoding=UTF-8")
 }
 
+// What the Kotlin Go app carries (runtime.json and lib/runtime-libs), so code is compiled against exactly that.
+val shellRuntime = files(project(":shell").layout.buildDirectory.dir("kotlingo/debug/runtime")).builtBy(":shell:kotlinGoDebugRuntime")
+
+// An installed dev server must work on any computer: fail the build if runtime.json names an absolute path.
+val checkPortableRuntime by tasks.registering {
+    val manifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime/runtime.json")
+    dependsOn(":shell:kotlinGoDebugRuntime")
+    inputs.file(manifest)
+    doLast {
+        @Suppress("UNCHECKED_CAST")
+        val json = groovy.json.JsonSlurper().parse(manifest.get().asFile) as Map<String, Any>
+        val paths = listOf("bootClasspath", "libraries").flatMap { json.getValue(it) as List<String> } + (json.getValue("aapt2") as String)
+        val absolute = paths.filter { File(it).isAbsolute || it.startsWith("/") || it.startsWith("\\") || Regex("^[A-Za-z]:").containsMatchIn(it) }
+        check(absolute.isEmpty()) { "runtime.json must hold relative paths only, but has:\n" + absolute.joinToString("\n") }
+    }
+}
+tasks.named("check") { dependsOn(checkPortableRuntime) }
+
 // The dev client is published to a Maven folder first; it ships in devclient/.
-tasks.named("installDist") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish") }
-tasks.named("distZip") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish") }
+tasks.named("installDist") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish", checkPortableRuntime) }
+tasks.named("distZip") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish", checkPortableRuntime) }
+tasks.named("distTar") { dependsOn(checkPortableRuntime) }
+
+// Releases carry their own Java in runtime/, so users need no JDK. Linking it takes a while, so
+// only release builds ask for it: gradlew :devserver:installDist -Pkotlingo.bundleJava=true
+val bundleJava = providers.gradleProperty("kotlingo.bundleJava").map(String::toBoolean).getOrElse(false)
+
+// A full JDK, not just a runtime: kotlingo also runs the project's own Gradle, which compiles with javac.
+// Linked from the JDK running this build (the release workflow sets it up).
+val jlinkRuntime by tasks.registering {
+    val jdk = File(System.getProperty("java.home"))
+    val output = layout.buildDirectory.dir("jlink/runtime")
+    inputs.property("jdk", jdk.absolutePath)
+    outputs.dir(output)
+    doLast {
+        val runtime = output.get().asFile
+        runtime.deleteRecursively()
+        val jlink = jdk.resolve("bin").listFiles { file -> file.nameWithoutExtension == "jlink" }!!.single()
+        val command = listOf(
+            jlink.path, "--module-path", jdk.resolve("jmods").path, "--add-modules", "ALL-MODULE-PATH",
+            "--strip-debug", "--no-man-pages", "--no-header-files", "--compress=2", "--output", runtime.path,
+        )
+        val exitCode = ProcessBuilder(command).inheritIO().start().waitFor()
+        check(exitCode == 0) { "jlink failed with exit code $exitCode" }
+        // The Android Gradle plugin links java.base itself when it compiles Java sources.
+        jdk.resolve("jmods/java.base.jmod").copyTo(runtime.resolve("jmods/java.base.jmod"))
+    }
+}
+
+// The start scripts use the bundled Java first, then JAVA_HOME, then java on the PATH.
+tasks.named<CreateStartScripts>("startScripts") {
+    doLast {
+        val unix = unixScript.readText()
+        val unixCheck = "if [ -n \"\$JAVA_HOME\" ] ; then\n    if [ -x \"\$JAVA_HOME/jre/sh/java\" ]"
+        check(unixCheck in unix) { "The Unix start script changed; update the bundled Java patch" }
+        unixScript.writeText(
+            unix.replaceFirst(
+                unixCheck,
+                "if [ -x \"\$APP_HOME/runtime/bin/java\" ] ; then\n    JAVACMD=\$APP_HOME/runtime/bin/java\nel$unixCheck",
+            ),
+        )
+        val windows = windowsScript.readText()
+        val windowsFind = checkNotNull(Regex("@rem Find java.exe\r?\n").find(windows)) {
+            "The Windows start script changed; update the bundled Java patch"
+        }.value
+        val newline = windowsFind.removePrefix("@rem Find java.exe")
+        windowsScript.writeText(
+            windows.replaceFirst(
+                windowsFind,
+                windowsFind +
+                    // UTF-8 for the QR code's blocks and `·`; consoles that refuse get plain ASCII.
+                    "chcp 65001 >nul 2>&1 || set KOTLINGO_ASCII=1$newline" +
+                    "set JAVA_EXE=%APP_HOME%\\runtime\\bin\\java.exe$newline" +
+                    "if exist \"%JAVA_EXE%\" goto execute$newline$newline",
+            ),
+        )
+    }
+}
 
 // An installed dev server (gradlew :devserver:installDist) finds its compiler plugins next to `lib`.
 distributions.main {
@@ -52,14 +127,14 @@ distributions.main {
         // The Maven folder `kotlingo build development` adds dev.kotlingo:devclient from.
         into("devclient") { from(rootProject.layout.buildDirectory.dir("devclient-repo")) }
         from(compilerPlugins) { into("plugins") }
-        // What the Kotlin Go app carries, so code is compiled against exactly that.
-        from(files(project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime.json")).builtBy(":shell:kotlinGoDebugRuntime"))
+        from(shellRuntime)
+        if (bundleJava) from(jlinkRuntime) { into("runtime") }
     }
 }
 
 // `gradlew :devserver:run --args="start examples/hello"`: paths are relative to the repository root.
 tasks.named<JavaExec>("run") {
-    val runtimeManifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime.json")
+    val runtimeManifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime/runtime.json")
     dependsOn(":shell:kotlinGoDebugRuntime")
     workingDir = rootDir
     inputs.files(compilerPlugins)

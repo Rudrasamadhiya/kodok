@@ -72,8 +72,8 @@ class BuildPipeline(
     private val incremental = IncrementalPlan(project.workDir.resolve("incremental.json"))
     private val libraries = LibraryDexer(runtime, dexer, project.workDir.resolve("libraries"))
 
-    /** The app's DEX parts from the last build, reused when no code changed. */
-    private var lastCode: List<Part>? = null
+    /** The app's DEX from the last build, kept across restarts: reused while no code changed. */
+    private val storedCode = StoredDex(project.workDir.resolve("dex"))
 
     fun build(): BuildOutcome {
         val start = TimeSource.Monotonic.markNow()
@@ -109,12 +109,15 @@ class BuildPipeline(
         }
 
         val dexStart = TimeSource.Monotonic.markNow()
-        val code = lastCode.takeIf { plan == IncrementalPlan.Plan.UpToDate } ?: run {
-            when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, dev?.minSdk ?: runtime.minSdk)) {
+        val minSdk = dev?.minSdk ?: runtime.minSdk
+        // The R classes are dexed too, so their contents are part of what the stored DEX was made from.
+        val dexInputs = sha256Hex("$setup|$minSdk|${rClasses.joinToString { contentHash(it) }}".toByteArray())
+        val code = (storedCode.read(dexInputs).takeIf { plan == IncrementalPlan.Plan.UpToDate } ?: run {
+            when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk)) {
                 is Dexer.Result.Failure -> return fail(dexed.errors)
-                is Dexer.Result.Success -> dexed.files.map { Part(PartKind.Dex, it) }
+                is Dexer.Result.Success -> dexed.files.also { storedCode.write(it, dexInputs) }
             }
-        }
+        }).map { Part(PartKind.Dex, it) }
         val libraryParts = when (val result = libraries.parts(project.libraries.runtimeJars)) {
             is LibraryDexer.Result.Failure -> return fail(result.errors.map { it.copy(message = "Library: ${it.message}") })
             is LibraryDexer.Result.Success -> result.parts
@@ -122,7 +125,6 @@ class BuildPipeline(
         val dexTime = dexStart.elapsedNow()
 
         incremental.commit(sources, setup)
-        lastCode = code
         val parts = code + libraryParts + listOfNotNull(compiledResources?.let { Part(PartKind.Resources, it.table) })
         return BuildOutcome.Success(Bundle(parts), description, resourceTime, compileTime, dexTime, warnings, start.elapsedNow())
     }

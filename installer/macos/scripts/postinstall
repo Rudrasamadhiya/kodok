@@ -1,0 +1,5 @@
+#!/bin/sh
+# Links the command onto the PATH; the installer runs this as root after copying the files.
+mkdir -p /usr/local/bin
+ln -sf /usr/local/lib/kotlingo/bin/kotlingo /usr/local/bin/kotlingo
+exit 0

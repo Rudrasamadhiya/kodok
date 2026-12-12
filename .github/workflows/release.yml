@@ -1,0 +1,344 @@
+# Builds everything a Kotlin Go release ships and puts it in a draft release:
+#   - kotlin-go-<version>.apk, signed with the release key (repository secrets, see RELEASING.md)
+#   - the kotlingo CLI, with its own Java, for Windows, macOS and Linux:
+#       Windows setup .exe and .zip, macOS .pkg (arm64, x64), Linux and macOS .tar.gz
+#   - install.sh (curl | sh) and install.ps1 (irm | iex)
+#   - SHA256SUMS.txt
+# A v* tag makes the draft; a maintainer checks it against RELEASE_CHECKLIST.md and publishes it.
+# Pull requests that change the installers run the same builds as a dry run, without a release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['installer/**', 'devserver/build.gradle.kts', 'shell/build.gradle.kts', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        name: Read the version and check the tag
+        run: |
+          version=$(sed -n 's/^kotlingo = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in gradle/libs.versions.toml"
+            exit 1
+          fi
+
+  apk:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      HAS_KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew :shell:assembleRelease --console=plain
+      - name: Sign with the release key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
+            --out "dist/kotlin-go-$VERSION.apk" shell/build/outputs/apk/release/*-unsigned.apk
+          "$apksigner" verify --print-certs "dist/kotlin-go-$VERSION.apk" | head -3
+          rm "$RUNNER_TEMP/release.jks"
+      - name: No release key
+        if: env.HAS_KEY != 'true'
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::The release key secrets are not set, and a release never ships an unsigned app. See RELEASING.md"
+            exit 1
+          fi
+          mkdir -p dist
+          cp shell/build/outputs/apk/release/*-unsigned.apk "dist/kotlin-go-$VERSION-unsigned.apk"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: apk
+          path: dist/*
+
+  cli:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, os: windows, arch: x64 }
+          - { runner: macos-14, os: macos, arch: arm64 }
+          - { runner: macos-15-intel, os: macos, arch: x64 }
+          - { runner: ubuntu-latest, os: linux, arch: x64 }
+          - { runner: ubuntu-24.04-arm, os: linux, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NAME: kotlingo-${{ needs.version.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      # The Java bundled with the CLI is linked from this JDK.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      # Not every runner image has an Android SDK (Linux arm64 has none); the CLI's runtime manifest is
+      # read from the SDK the Kotlin Go app is built with.
+      - uses: android-actions/setup-android@v3
+      - name: Build the CLI with its own Java
+        run: ./gradlew :devserver:installDist -Pkotlingo.bundleJava=true --console=plain
+      # The start scripts try the bundled Java before JAVA_HOME, so this runs on it.
+      - name: Smoke test (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $out = & devserver\build\install\kotlingo\bin\kotlingo.bat 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
+          if (-not (Test-Path devserver\build\install\kotlingo\runtime\bin\java.exe)) { 'No bundled Java'; exit 1 }
+          $global:LASTEXITCODE = 0
+      - name: Smoke test
+        if: matrix.os != 'windows'
+        run: |
+          out=$(devserver/build/install/kotlingo/bin/kotlingo 2>&1 || true)
+          grep -q "Usage: kotlingo start" <<< "$out" || { echo "$out"; exit 1; }
+          [ -x devserver/build/install/kotlingo/runtime/bin/java ] || { echo "No bundled Java"; exit 1; }
+      - name: Archive
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.os }}" = windows ]; then
+            pwsh -Command "Compress-Archive -Path devserver/build/install/kotlingo -DestinationPath dist/$NAME.zip"
+          else
+            tar -czf "dist/$NAME.tar.gz" -C devserver/build/install kotlingo
+          fi
+      - name: Windows installer
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          # The installer's pictures, from the brand icons.
+          Push-Location installer
+          npm install --no-save --no-package-lock sharp; if ($LASTEXITCODE) { exit 1 }
+          node make-art.mjs windows; if ($LASTEXITCODE) { exit 1 }
+          Pop-Location
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\devserver\build\install\kotlingo" "/DOutputDir=$PWD\dist" installer\windows\kotlingo.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: macOS installer
+        if: matrix.os == 'macos'
+        run: |
+          # The installer's pictures, from the brand icons.
+          (cd installer && npm install --no-save --no-package-lock sharp && node make-art.mjs macos)
+          installer/macos/build-pkg.sh "$VERSION" devserver/build/install/kotlingo "${{ matrix.arch }}" dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: cli-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+
+  # install.sh, run on the Linux distributions people use, with the Linux build just made: it must install
+  # and start on each, and say plainly why on Alpine, whose musl C library its Java cannot run on.
+  linux-distros:
+    needs: [version, cli]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - 'ubuntu:22.04'
+          - 'ubuntu:24.04'
+          - 'debian:stable-slim'
+          - 'kalilinux/kali-rolling'
+          - 'linuxmintd/mint22-amd64'
+          - 'fedora:latest'
+          - 'rockylinux/rockylinux:9'
+          - 'amazonlinux:2023'
+          - 'archlinux:latest'
+          - 'manjarolinux/base'
+          - 'opensuse/tumbleweed:latest'
+          - 'opensuse/leap:15'
+        arch: [x64]
+        include:
+          - { image: 'alpine:latest', arch: x64, unsupported: true }
+          - { image: 'ubuntu:24.04', arch: arm64 }
+          - { image: 'debian:stable-slim', arch: arm64 }
+          - { image: 'fedora:latest', arch: arm64 }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: release/v${{ needs.version.outputs.version }}
+      - name: install.sh on ${{ matrix.image }} (${{ matrix.arch }})
+        run: |
+          (cd "release/v$VERSION" && sha256sum kotlingo-*.tar.gz > SHA256SUMS.txt)
+          # The same script, downloading from this runner instead of the GitHub release.
+          sed 's#https://github.com/$repo/releases/download/v$version#http://127.0.0.1:8799/v$version#' installer/install.sh > release/install.sh
+          cat > release/check.sh <<'EOF'
+          set -e
+          # Minimal images may lack curl, tar or gzip; people install them with their package manager first.
+          # Only the missing ones: Amazon Linux's curl-minimal conflicts with its full curl.
+          need=""
+          for tool in curl tar gzip; do command -v "$tool" >/dev/null || need="$need $tool"; done
+          if [ -n "$need" ]; then
+            if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null
+            elif command -v dnf >/dev/null; then dnf install -y -q $need
+            elif command -v pacman >/dev/null; then pacman -Sy --noconfirm --quiet $need >/dev/null
+            elif command -v zypper >/dev/null; then zypper -n -q install $need
+            elif command -v apk >/dev/null; then apk add -q $need
+            fi
+          fi
+          # Piped into a log first (plain lines), then again in a terminal (the animated card), which is
+          # also an update over the first install.
+          sh /release/install.sh | cat
+          sh /release/install.sh
+          "$HOME/.local/bin/kotlingo" | grep -q "Usage: kotlingo start"
+          grep -q '.local/bin' "$HOME/.bashrc"
+          echo "kotlingo runs on $(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -m))"
+          EOF
+          (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          set +e
+          out=$(docker run --rm -t --network host -v "$PWD/release:/release:ro" -e KOTLINGO_VERSION="$VERSION" -e SHELL=/bin/bash \
+            -e LANG=C.UTF-8 -e TERM=xterm-256color "${{ matrix.image }}" sh /release/check.sh 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "${{ matrix.unsupported }}" = true ]; then
+            [ $status -ne 0 ] && grep -q "Alpine is not supported" <<< "$out"
+          else
+            [ $status -eq 0 ]
+          fi
+
+  # install.sh on real Macs, Apple silicon and Intel: in a terminal (the card) and piped (plain lines).
+  macos-install:
+    needs: [version, cli]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-14, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      KOTLINGO_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli-macos-${{ matrix.arch }}
+          path: release/v${{ needs.version.outputs.version }}
+      - name: install.sh on macOS (${{ matrix.arch }})
+        run: |
+          (cd "release/v$VERSION" && shasum -a 256 kotlingo-*.tar.gz > SHA256SUMS.txt)
+          sed 's#https://github.com/$repo/releases/download/v$version#http://127.0.0.1:8799/v$version#' installer/install.sh > release/install.sh
+          (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          # As in Terminal: script gives it a terminal, so the card is drawn. zsh is the Mac's shell.
+          SHELL=/bin/zsh TERM=xterm-256color TERM_PROGRAM=Apple_Terminal script -q /dev/null sh release/install.sh < /dev/null
+          grep -q '.local/bin' "$HOME/.zshrc"
+          # Piped into a log: plain lines, an update over the first install.
+          SHELL=/bin/zsh sh release/install.sh | cat
+          "$HOME/.local/bin/kotlingo" 2>&1 | grep -q "Usage: kotlingo start"
+          echo "kotlingo runs on macOS $(sw_vers -productVersion) ($(uname -m))"
+
+  # install.ps1 the ways people run it on Windows: irm | iex in Windows PowerShell 5.1 and in PowerShell 7,
+  # and from Command Prompt through powershell.
+  windows-install:
+    needs: [version, cli]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      KOTLINGO_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli-windows-x64
+          path: release/v${{ needs.version.outputs.version }}
+      - name: Serve the release from this runner
+        shell: pwsh
+        run: |
+          $zip = "kotlingo-$env:VERSION-windows-x64.zip"
+          $hash = (Get-FileHash "release/v$env:VERSION/$zip" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Encoding ascii "release/v$env:VERSION/SHA256SUMS.txt" "$hash  $zip"
+          $script = (Get-Content -Raw installer/install.ps1).Replace('https://github.com/$repo/releases/download/v$version', 'http://127.0.0.1:8799/v$version')
+          Set-Content -Encoding ascii -NoNewline release/install.ps1 $script
+          Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1' -WorkingDirectory release -WindowStyle Hidden
+          Start-Sleep 2
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          irm http://127.0.0.1:8799/install.ps1 | iex
+          $out = & "$env:LOCALAPPDATA\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*Programs\kotlingo\bin*') { 'Not added to PATH'; exit 1 }
+          $global:LASTEXITCODE = 0
+      - name: PowerShell 7, leaving PATH alone
+        shell: pwsh
+        env:
+          KOTLINGO_NO_MODIFY_PATH: 1
+        run: |
+          Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\kotlingo"
+          irm http://127.0.0.1:8799/install.ps1 | iex
+          $out = & "$env:LOCALAPPDATA\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
+          $global:LASTEXITCODE = 0
+      - name: Command Prompt
+        shell: cmd
+        run: |
+          rmdir /s /q "%LOCALAPPDATA%\Programs\kotlingo"
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "irm http://127.0.0.1:8799/install.ps1 | iex"
+          call "%LOCALAPPDATA%\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | findstr /c:"Usage: kotlingo start"
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, apk, cli, linux-distros, macos-install, windows-install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          cp installer/install.sh installer/install.ps1 dist/
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          jq -r --arg v "$VERSION" '.releases[] | select(.version == $v) | .notes[] | "- " + .' website/src/data/releases.json > notes.md
+          [ -s notes.md ] || { echo "::error::No notes for $VERSION in website/src/data/releases.json"; exit 1; }
+      - name: Draft release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Kotlin Go $VERSION" --notes-file notes.md

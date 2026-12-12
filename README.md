@@ -17,6 +17,9 @@ debugging is needed: the phone and PC only have to be on the same Wi-Fi.
 - **Build profiles**: `kotlingo build development | preview | production` (below).
 - **Development builds**: your own app plus Kotlin Go's dev client, updated live by `kotlingo start --dev-client`.
 - **`kotlingo mcp`**: an MCP server so AI agents can read and drive the app on the phone (below).
+- **One-step install**: installers for Windows, macOS and Linux with their own Java; `kotlingo setup`
+  installs the Android SDK parts it needs.
+- **Fast restarts**: Gradle is skipped while build files are unchanged, and compiled code is kept.
 - **SDK 1**: Kotlin 2.5.0, Compose BOM 2026.12.00, Material 3, Navigation, Lifecycle, CameraX, Coil,
   DataStore, Media3, ZXing and more built in.
 
@@ -32,21 +35,62 @@ libraries the shell lacks ─► dex (once)
                                                  load code in a fresh class loader, show it
 ```
 
+## Install
+
+Everything is on **[Get Kotlin Go](https://rudrasamadhiya.github.io/kotlin-go/go/)**:
+
+1. **The app**: download `kotlin-go-<version>.apk` on the phone (or scan the QR code on that page) and open it.
+2. **The CLI**: run the installer for your computer. It brings its own Java and adds `kotlingo` to your PATH;
+   there is no JDK, Android Studio, `PATH` or `ANDROID_HOME` to set up.
+
+   | Computer | Installer |
+   |---|---|
+   | Windows | `kotlingo-<version>-windows-x64-setup.exe` (per user, no admin rights) |
+   | macOS | `kotlingo-<version>-macos-arm64.pkg` (Apple silicon) or `-macos-x64.pkg` (Intel) |
+   | Linux | `kotlingo-<version>-linux-x64.tar.gz` (or `-linux-arm64`) |
+
+   Every file of the newest version: **[latest release](https://github.com/Rudrasamadhiya/kotlin-go/releases/latest)**
+   · direct links on the **[Download](https://rudrasamadhiya.github.io/kotlin-go/download/)** page.
+
+   Or from a terminal, in one line:
+   ```powershell
+   irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex        # Windows PowerShell
+   ```
+   ```bat
+   powershell -c "irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex"
+   ```
+   ```sh
+   curl -fsSL https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.sh | sh   # macOS, Linux
+   ```
+   The second is for Command Prompt. Linux means any glibc distribution: Ubuntu, Debian, Kali, Mint,
+   Fedora, RHEL, Arch, openSUSE and others (not Alpine).
+3. **The Android SDK**: nothing to do if Android Studio is installed. Otherwise the first `kotlingo start`
+   runs `kotlingo setup`, which shows Google's SDK terms and, once you type `y`, installs only the parts
+   Kotlin Go needs into `~/.kotlingo/android-sdk`.
+
 ## Try it
 
-1. Build and install the shell app on your phone (once):
+1. In your Android project's folder:
    ```
-   gradlew :shell:installDebug
+   kotlingo start
    ```
-2. Install the command (once): `gradlew :devserver:installDist`, then put `devserver/build/install/kotlingo/bin`
-   on your PATH.
-3. In your Android project's folder:
-   ```
-   kotlingo start [--port 8081]
-   ```
-4. Open **Kotlin Go** on the phone: tap your project under **On this network**, or scan the QR code the
+2. Open **Kotlin Go** on the phone: tap your project under **On this network**, or scan the QR code the
    server prints. Without Wi-Fi, plug in USB, run `adb reverse tcp:8081 tcp:8081` and use `localhost:8081`.
-5. Edit a Kotlin file or a resource and save.
+3. Edit a Kotlin file or a resource and save. The terminal shows one live line while it builds, then
+   `Built in 1.2 s · 1 file: MainScreen.kt`.
+
+The first start asks the project's Gradle what it is made of, which takes as long as a Gradle sync. After
+that, while no build file changes, `kotlingo start` skips Gradle and reuses the compiled code: on one app
+the start went from 86 s to 9 s, and a restart with no code changes builds in 0.2 s. `--refresh` asks Gradle
+again. When a build fails, the terminal shows the first 5 errors grouped by cause, each with a hint, and the
+full list is in `.kotlingo/last-build.log`.
+
+### From source
+
+```
+gradlew :shell:installDebug          # the app, on a phone plugged in over USB
+gradlew :devserver:installDist       # the CLI, in devserver/build/install/kotlingo/bin
+```
 
 ## What `kotlingo start` does
 
@@ -128,16 +172,17 @@ See [AI agents](https://rudrasamadhiya.github.io/kotlin-go/ai/overview/).
 | `client` | Connecting to a dev server, shared by the shell and the dev client. |
 | `devclient` | The dev client built into development builds of your own app. |
 | `devserver` | The PC side (`kotlingo start`, `build`, `mcp`): read the project with Gradle, watch, compile with the embedded Kotlin compiler, dex with D8, serve. |
+| `installer` | Windows (Inno Setup) and macOS (pkg) installers, and the `install.sh` / `install.ps1` one-line installs. |
 | `website` | The docs site. |
 | `examples/hello` | A small app to try it on. |
 
 ## Roadmap
 
 - **Done in 0.2.0**: Gradle projects as they are; only changed files compiled; libraries the shell lacks sent to
-  the phone; QR pairing and network discovery; build profiles and development builds; MCP for AI agents.
-- **Next**: one-step install (installers, bundled Java, `kotlingo setup` for the Android SDK); Java sources;
-  per-class DEX so an edit converts only its own classes; rereading the project when a build file changes;
-  state kept across reloads; logs streamed to the PC.
+  the phone; QR pairing and network discovery; build profiles and development builds; MCP for AI agents;
+  installers with their own Java and `kotlingo setup`; fast restarts.
+- **Next**: Java sources; per-class DEX so an edit converts only its own classes; rereading the project
+  while running when a build file changes; state kept across reloads; logs streamed to the PC.
 
 ## Contributing
 

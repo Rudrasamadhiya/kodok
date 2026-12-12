@@ -12,8 +12,9 @@ On your phone, download the APK from [Download](/kotlin-go/download/) and open i
 
 ## 2. Install the CLI
 
-Download the CLI zip, unzip it and put its `bin` folder on your PATH
-([Install the CLI](/kotlin-go/get-started/install-cli/)). Check it:
+Run the installer for your computer from [Get Kotlin Go](/kotlin-go/go/). It brings its own Java and
+puts `kotlingo` on your PATH ([Install the CLI](/kotlin-go/get-started/install-cli/)). In a new terminal,
+check it:
 
 ```sh
 kotlingo

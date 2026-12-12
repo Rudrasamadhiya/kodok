@@ -30,7 +30,7 @@ class InstallServer(private val apk: Path, private val appName: String, private 
         Console.raw(
             buildString {
                 appendLine()
-                append(TerminalQr.render(page))
+                append(TerminalQr.render(page, Console.unicode))
                 appendLine()
                 appendLine("  Scan with the phone's camera to download and install ${apk.name}, or open $page")
                 appendLine("  on a phone on the same Wi-Fi. Android asks once to allow installs from the browser.")

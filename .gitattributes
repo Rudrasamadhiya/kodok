@@ -1,0 +1,9 @@
+# Scripts run on macOS and Linux must keep LF line endings, whatever the checkout's settings.
+*.sh            text eol=lf
+gradlew         text eol=lf
+installer/macos/scripts/*  text eol=lf
+# Windows scripts keep CRLF.
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+*.iss           text eol=crlf
+*.ps1           text eol=crlf

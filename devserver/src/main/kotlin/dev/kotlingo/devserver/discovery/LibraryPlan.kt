@@ -19,6 +19,8 @@ class LibraryPlan private constructor(
     val sent: List<LibraryModel>,
     /** Library id or plugin name → why it will not fully work in Kotlin Go. */
     val limits: Map<String, String>,
+    /** Libraries whose manifests declare components (services, receivers…) the Kotlin Go app cannot start. */
+    val withComponents: List<String>,
     /** Libraries the project wants newer than the Kotlin Go app has: `id` → the app's version. */
     val olderInShell: Map<String, String>,
 ) {
@@ -42,10 +44,20 @@ class LibraryPlan private constructor(
     /** A few lines for the terminal: what is sent, and what will not fully work. */
     fun summary(): String = buildString {
         append("${builtIn.size} libraries built into Kotlin Go")
-        if (sent.isNotEmpty()) append(", ${sent.size} sent to the phone (${sent.joinToString { it.key.substringAfter(':') }})")
+        if (sent.isNotEmpty()) append(", ${sent.size} sent to the phone (${shortList(sent.map { it.key.substringAfter(':') })})")
         olderInShell.forEach { (id, shellVersion) -> append("\n    ! $id: Kotlin Go has $shellVersion; the app runs with that") }
         limits.forEach { (what, why) -> append("\n    ! $what: $why") }
+        if (withComponents.isNotEmpty()) {
+            // Common (WorkManager, Firebase…) and rarely in the way, so one line for all of them.
+            val names = withComponents.map { it.substringBeforeLast(':').substringAfter(':') }
+            append("\n    ! ${names.size} libraries declare services or receivers that only a development build starts: ")
+            append(shortList(names))
+        }
     }
+
+    /** At most a few names, so each note stays on one line. */
+    private fun shortList(names: List<String>): String =
+        if (names.size <= 4) names.joinToString() else names.take(3).joinToString() + " and ${names.size - 3} more"
 
     companion object {
         private val PACKAGE = Regex("""\bpackage="([\w.]+)"""")
@@ -57,14 +69,14 @@ class LibraryPlan private constructor(
         fun of(app: ModuleModel, runtime: RuntimeManifest): LibraryPlan {
             val shell = runtime.components.associate { it.substringBeforeLast(':') to it.substringAfterLast(':') }
             val (builtIn, sent) = app.libraries.partition { it.key in shell }
+            val withComponents = mutableListOf<String>()
             val limits = buildMap {
                 app.buildTimePlugins.forEach { put(it, "changes the app's code while Gradle builds it; that code is missing in Kotlin Go") }
                 sent.forEach { library ->
-                    val components = library.manifest?.let(::Path)?.takeIf { it.exists() }?.readText()
-                        ?.let { COMPONENT.findAll(it).map { match -> match.groupValues[1] }.toSet() }.orEmpty()
                     when {
                         library.nativeCode -> put(library.id, "has native code, which only a build of the app can carry")
-                        components.isNotEmpty() -> put(library.id, "its manifest declares ${components.joinToString(", ")} components, which Kotlin Go cannot start")
+                        library.manifest?.let(::Path)?.takeIf { it.exists() }?.readText()?.let(COMPONENT::containsMatchIn) == true ->
+                            withComponents += library.id
                     }
                 }
             }
@@ -72,7 +84,7 @@ class LibraryPlan private constructor(
                 val shellVersion = shell.getValue(library.key)
                 library.id.takeIf { isNewer(library.version, shellVersion) }?.let { it to shellVersion }
             }.toMap()
-            return LibraryPlan(builtIn, sent, limits, older)
+            return LibraryPlan(builtIn, sent, limits, withComponents, older)
         }
 
         /** Whether version [a] is newer than [b], comparing numeric parts (1.10.0 > 1.9.2). */

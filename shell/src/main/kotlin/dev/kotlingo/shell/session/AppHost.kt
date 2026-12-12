@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Resources
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.RememberObserver
@@ -24,7 +26,8 @@ fun AppHost(app: RunningApp) {
     key(app) {
         val context = LocalContext.current
         val resources = app.resources
-        if (resources is AppResources.Loaded) {
+        // Loaded resources exist from Android 11 on; the version check says so to lint.
+        if (resources is AppResources.Loaded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Attached during composition, before the app's content below asks for any resource. Also to the
             // application's: libraries keep the application context (Media3, image loaders, WorkManager) and
             // read resources and assets through it. Two apps open at once share it, the newer one winning.
@@ -53,6 +56,7 @@ private class CombinedResourcesContext(base: Context, private val combined: Reso
 }
 
 /** Keeps [appResources] added to [resources] for as long as it stays in the composition. */
+@RequiresApi(Build.VERSION_CODES.R)
 private class ResourcesAttachment(
     private val appResources: AppResources.Loaded,
     private val resources: Resources,
