@@ -110,8 +110,11 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       # Not every runner image has an Android SDK (Linux arm64 has none); the CLI's runtime manifest is
-      # read from the SDK the Kotlin Go app is built with.
+      # read from the SDK the Kotlin Go app is built with. Only platform-tools: the action's default list
+      # still names "tools", which Google removed; Gradle fetches the platform it needs itself.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Build the CLI with its own Java
         run: ./gradlew :devserver:installDist -Pkotlingo.bundleJava=true --console=plain
       # The start scripts try the bundled Java before JAVA_HOME, so this runs on it.
