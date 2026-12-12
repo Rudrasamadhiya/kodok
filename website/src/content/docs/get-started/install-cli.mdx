@@ -5,23 +5,20 @@ sidebar:
   order: 3
 ---
 
-The `kotlingo` command runs on your computer. Every download brings its own Java, and the first time you
-run it `kotlingo` sets up the Android SDK parts it needs. You don't need to install Java or Android Studio,
-or set `PATH`, `JAVA_HOME` or `ANDROID_HOME` yourself.
+import CliDownload from '../../../components/CliDownload.astro';
 
-## Installer
+<CliDownload />
 
-Get the installer for your computer from **[Get Kotlin Go](/kotlin-go/go/)**, or from
-[Download](/kotlin-go/download/):
+The download brings its own Java, and the first time you run it `kotlingo` sets up the Android SDK parts it
+needs. You don't need to install Java or Android Studio, or set `PATH`, `JAVA_HOME` or `ANDROID_HOME` yourself.
 
-| Computer | File | What it does |
-|---|---|---|
-| Windows | `kotlingo-<version>-windows-x64-setup.exe` | Installs for your user only (no administrator rights) and adds `kotlingo` to your PATH. |
-| Mac with Apple silicon | `kotlingo-<version>-macos-arm64.pkg` | Installs into `/usr/local/lib/kotlingo` and links `/usr/local/bin/kotlingo`. |
-| Intel Mac | `kotlingo-<version>-macos-x64.pkg` | The same, for Intel processors. |
-| Linux | `kotlingo-<version>-linux-x64.tar.gz` | Unpack anywhere; the command is `bin/kotlingo`. Or use the one-line install below. |
+Then run the file you downloaded:
 
-Then open a **new** terminal and run `kotlingo`. It prints its usage.
+- **Windows:** open the `.exe` and click through. It installs for your user only and adds `kotlingo` to your PATH.
+- **macOS:** open the `.pkg`. It installs into `/usr/local/lib/kotlingo` and links `/usr/local/bin/kotlingo`.
+- **Linux:** unpack the `.tar.gz` anywhere; the command is `bin/kotlingo`. The one-line install below does this for you.
+
+Open a **new** terminal and run `kotlingo`. It prints its usage.
 
 ## One-line install
 

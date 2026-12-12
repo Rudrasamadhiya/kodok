@@ -1,0 +1,132 @@
+---
+// The download for the visitor's computer, as git-scm.com and Android Studio's site offer it: the page works
+// out the system (and Apple silicon or Intel, x64 or ARM) and one button downloads that installer straight
+// to the Downloads folder (GitHub serves release files as attachments). On a phone it offers the Kotlin Go
+// app, the part that goes there. Two looks:
+//   hero  a pill button for a dark hero band (Get Kotlin Go)
+//   card  a "Latest release" card for documentation pages
+import logo from '../assets/logo.svg';
+import { appFile, asset, releases } from '../data/releases.mjs';
+
+interface Props {
+  variant?: 'hero' | 'card';
+  /** A release from releases.json; the newest by default. */
+  release?: (typeof releases)[number];
+}
+const { variant = 'card', release = releases[0] } = Astro.props;
+const v = release.version;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const targets = {
+  windows: { name: 'Windows', detail: '64-bit installer · no administrator rights', file: `kotlingo-${v}-windows-x64-setup.exe` },
+  'mac-arm': { name: 'macOS', detail: 'Apple silicon installer', file: `kotlingo-${v}-macos-arm64.pkg` },
+  'mac-intel': { name: 'macOS', detail: 'Intel installer', file: `kotlingo-${v}-macos-x64.pkg` },
+  'linux-x64': { name: 'Linux', detail: '64-bit · any glibc distribution', file: `kotlingo-${v}-linux-x64.tar.gz` },
+  'linux-arm': { name: 'Linux', detail: 'ARM 64-bit · any glibc distribution', file: `kotlingo-${v}-linux-arm64.tar.gz` },
+  phone: { name: 'Android', detail: 'The Kotlin Go app · the CLI goes on your computer', file: appFile(v) },
+};
+const links = Object.fromEntries(Object.entries(targets).map(([id, t]) => [id, { ...t, href: asset(v, t.file) }]));
+const first = links.windows;
+const released = new Date(`${release.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const notes = `${base}/download/changelog/`;
+const options = `${base}/go/#options`;
+const arrow = 'M11 4h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6V4Zm-6 15h14v2H5v-2Z';
+---
+
+{variant === 'hero' ? (
+  <div class="kg-download hero" data-links={JSON.stringify(links)}>
+    <a class="pill" href={first.href} download data-dl-link>
+      <span>Download for <span data-dl-name>{first.name}</span></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={arrow} /></svg>
+    </a>
+    <p class="sub">
+      <span data-dl-detail>{first.detail}</span> · v{v}
+      {!release.published && <span class="soon"> · publishing soon</span>}
+    </p>
+  </div>
+) : (
+  <aside class="kg-download card" data-links={JSON.stringify(links)}>
+    <div class="head">
+      <img src={logo.src} alt="" width="44" height="44" />
+      <div>
+        <span class="label">Latest release</span>
+        <strong>{v}</strong>
+        <small>{released} · <a href={notes}>Release notes</a></small>
+      </div>
+    </div>
+    <a class="button" href={first.href} download data-dl-link>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={arrow} /></svg>
+      <span>Download for <span data-dl-name>{first.name}</span></span>
+    </a>
+    <p class="detail"><span data-dl-detail>{first.detail}</span>{!release.published && ' · publishing soon'}</p>
+    <a class="more" href={options}>Other platforms, the Android app and older versions</a>
+  </aside>
+)}
+
+<script>
+  type Link = { name: string; detail: string; href: string };
+  type HighEntropy = { getHighEntropyValues(hints: string[]): Promise<{ architecture?: string }> };
+
+  /** The processor family, where the browser says (Chrome, Edge); otherwise guessed from the GPU (Safari). */
+  async function arm(): Promise<boolean | undefined> {
+    const data = (navigator as Navigator & { userAgentData?: HighEntropy }).userAgentData;
+    if (data) {
+      try {
+        const { architecture } = await data.getHighEntropyValues(['architecture']);
+        if (architecture) return architecture === 'arm';
+      } catch { /* not allowed: guess below */ }
+    }
+    if (/aarch64|arm64|armv8/i.test(navigator.userAgent)) return true;
+    const gl = document.createElement('canvas').getContext('webgl');
+    const renderer = gl ? String(gl.getParameter(gl.RENDERER)) : '';
+    if (/apple m\d|apple gpu/i.test(renderer)) return true;
+    if (/intel|amd|radeon|nvidia/i.test(renderer)) return false;
+    return undefined;
+  }
+
+  async function mine(): Promise<string | null> {
+    const ua = navigator.userAgent;
+    if (/Android|iPhone|iPad/i.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1)) return 'phone';
+    if (/Windows/i.test(ua)) return 'windows';
+    if (/Mac/i.test(ua)) return (await arm()) === false ? 'mac-intel' : 'mac-arm';
+    if (/Linux|X11|CrOS/i.test(ua)) return (await arm()) ? 'linux-arm' : 'linux-x64';
+    return null;
+  }
+
+  mine().then((id) => {
+    if (!id) return;
+    document.querySelectorAll<HTMLElement>('.kg-download').forEach((box) => {
+      const link: Link | undefined = JSON.parse(box.dataset.links ?? '{}')[id];
+      if (!link) return;
+      box.querySelector<HTMLAnchorElement>('[data-dl-link]')!.href = link.href;
+      box.querySelector('[data-dl-name]')!.textContent = link.name;
+      box.querySelector('[data-dl-detail]')!.textContent = link.detail;
+    });
+  });
+</script>
+
+<style>
+  .kg-download :global(svg) { fill: currentColor; flex: none; }
+
+  /* hero: a white pill on the dark band */
+  .pill { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.95rem 1.6rem; border-radius: 999px; background: #fff; color: #14121c; font-size: 1.05rem; font-weight: 600; text-decoration: none; transition: background 0.15s, transform 0.15s; }
+  .pill:hover { background: #ece6ff; color: #14121c; transform: translateY(-1px); }
+  .pill:focus-visible { outline: 3px solid #a98bff; outline-offset: 3px; }
+  .pill svg { width: 20px; height: 20px; }
+  .sub { margin: 0.85rem 0 0; font-size: 0.9rem; color: #a7a3b8; }
+  .sub .soon { color: #c4b3ff; }
+
+  /* card: "Latest release" for documentation pages */
+  .card { max-width: 25rem; margin: 1.5rem 0 2rem; padding: 1.25rem; border: 1px solid var(--sl-color-hairline); border-radius: 16px; background: var(--sl-color-bg-nav); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px -18px rgb(30 20 70 / 0.35); }
+  .card .head { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1.1rem; }
+  .card .head img { border-radius: 12px; background: #f7f6fb; flex: none; }
+  .card .head div { display: flex; flex-direction: column; line-height: 1.3; margin: 0; }
+  .card .label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sl-color-gray-3); }
+  .card .head strong { font-size: 1.5rem; color: var(--sl-color-white); letter-spacing: -0.02em; }
+  .card .head small { font-size: 0.8rem; color: var(--sl-color-gray-3); }
+  .card .button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin: 0; padding: 0.8rem 1rem; border-radius: 10px; background: var(--sl-color-accent); color: #fff; font-weight: 600; text-decoration: none; transition: filter 0.15s; }
+  .card .button:hover { color: #fff; filter: brightness(1.1); }
+  .card .button svg { width: 18px; height: 18px; }
+  .card .detail { margin: 0.55rem 0 0; text-align: center; font-size: 0.8rem; color: var(--sl-color-gray-3); }
+  .card .more { display: block; margin-top: 0.9rem; padding-top: 0.85rem; border-top: 1px solid var(--sl-color-hairline); text-align: center; font-size: 0.85rem; }
+</style>
