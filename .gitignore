@@ -1,7 +1,9 @@
 .gradle/
 .kotlin/
 .idea/
-build/
+# Gradle output (only at the top of the project and of each module: source packages may be named build)
+/build/
+/*/build/
 local.properties
 *.iml
 # dev server work folder inside each app project

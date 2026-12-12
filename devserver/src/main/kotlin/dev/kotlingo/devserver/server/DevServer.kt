@@ -117,11 +117,12 @@ class DevServer(
             state.value = when (val outcome = pipeline.build()) {
                 is BuildOutcome.Success -> {
                     bundles.put(outcome.bundle)
+                    val sizes = outcome.bundle.parts.groupBy { it.kind }
+                        .map { (kind, parts) -> "${kind.name.lowercase()} ${parts.sumOf { it.bytes.size } / 1024} KB" }
                     Console.success(
                         "Built in ${outcome.total.inWholeMilliseconds} ms " +
                             "(resources ${outcome.resources.inWholeMilliseconds}, compile ${outcome.compile.inWholeMilliseconds}, " +
-                            "dex ${outcome.dex.inWholeMilliseconds}) · " +
-                            outcome.bundle.parts.joinToString(" + ") { "${it.kind.name.lowercase()} ${it.bytes.size / 1024} KB" } +
+                            "dex ${outcome.dex.inWholeMilliseconds}) · ${outcome.compiled} · ${sizes.joinToString(" + ")}" +
                             if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
                     )
                     BuildState.Ready(outcome.bundle, outcome.total)

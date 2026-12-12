@@ -4,7 +4,7 @@ import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 
 /** Bumped whenever a message changes shape; the server refuses shells that speak another version. */
-const val PROTOCOL_VERSION = 2
+const val PROTOCOL_VERSION = 3
 
 const val DEFAULT_PORT = 8081
 

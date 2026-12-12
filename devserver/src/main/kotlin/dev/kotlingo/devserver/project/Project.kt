@@ -1,5 +1,6 @@
 package dev.kotlingo.devserver.project
 
+import dev.kotlingo.devserver.build.entryAdapterSource
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
@@ -37,26 +38,46 @@ data class EntryFunction(val packageName: String, val functionName: String) {
     }
 }
 
-/** Android resources of a project: where they are, and the package their R class goes in. */
-data class ProjectResources(val roots: List<Path>, val namespace: String)
+/**
+ * Android resources of a project: where they are, and the package their R class goes in.
+ * [extraPackages] get an R class too: the project's other modules and libraries with resources.
+ */
+data class ProjectResources(val roots: List<Path>, val namespace: String, val extraPackages: List<String> = emptyList())
 
-class Project private constructor(
+/** Libraries a project uses beyond the shell's: compiled against, and sent to the phone as library parts. */
+data class ProjectLibraries(val compileJars: List<Path>, val runtimeJars: List<Path>) {
+    companion object {
+        val NONE = ProjectLibraries(emptyList(), emptyList())
+    }
+}
+
+class Project(
     val root: Path,
     val name: String,
+    /** The `@Composable` function the shell calls to draw the app. */
     val entry: EntryFunction,
+    /** Every folder of code to compile, generated ones included. */
     val sourceRoots: List<Path>,
     /** Null when the project has no resources. */
     val resources: ProjectResources?,
+    val libraries: ProjectLibraries,
+    /** Kotlin compiler plugins the code needs, by short name: compose, serialization, parcelize. */
+    val kotlinPlugins: List<String>,
+    /** Folders the developer edits: saving a file in them starts a build. */
+    val watchedRoots: List<Path>,
+    /** Sources Kotlin Go writes for the project on every build, by file name. */
+    private val generators: Map<String, () -> String> = emptyMap(),
 ) {
     /** Where the dev server keeps generated code and build output, inside the project. */
     val workDir: Path = root.resolve(".kotlingo")
 
-    /** Every folder whose changes call for a rebuild. */
-    val watchedRoots: List<Path> get() = sourceRoots + resources?.roots.orEmpty()
-
     fun kotlinSources(): List<Path> = sourceRoots.flatMap { root ->
         Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "kt" }.toList() }
     }.sorted()
+
+    /** The generated sources as they should be now: the entry adapter, and whatever the project adds. */
+    fun generatedSources(): Map<String, String> =
+        mapOf(ENTRY_ADAPTER to entryAdapterSource(entry)) + generators.mapValues { (_, generate) -> generate() }
 
     /** Whether a change to [file] can affect the build. */
     fun isBuildInput(file: Path): Boolean =
@@ -70,6 +91,7 @@ class Project private constructor(
 
     companion object {
         const val FILE_NAME = "kotlingo.json"
+        private const val ENTRY_ADAPTER = "Entry.kt"
         private val json = Json { ignoreUnknownKeys = true }
 
         fun load(directory: Path): Project {
@@ -89,7 +111,18 @@ class Project private constructor(
                 require(namespace.split('.').all(IDENTIFIER::matches)) { "\"namespace\" must be a package name, got \"$namespace\"" }
                 ProjectResources(folders(res), namespace)
             }
-            return Project(root, config.name, EntryFunction.parse(config.entry), folders(config.sources), resources)
+            val sources = folders(config.sources)
+            return Project(
+                root = root,
+                name = config.name,
+                entry = EntryFunction.parse(config.entry),
+                sourceRoots = sources,
+                resources = resources,
+                libraries = ProjectLibraries.NONE,
+                // What the shell's own code is compiled with.
+                kotlinPlugins = listOf("compose", "serialization"),
+                watchedRoots = sources + resources?.roots.orEmpty(),
+            )
         }
     }
 }

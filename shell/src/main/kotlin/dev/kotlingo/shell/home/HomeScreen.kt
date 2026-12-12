@@ -78,7 +78,7 @@ fun HomeScreen(
             }
 
             Text(
-                "On your PC: gradlew :devserver:run --args=\"<your project>\"\n" +
+                "On your PC, in your Android project: kotlingo start\n" +
                     "Use the address it prints. Phone and PC must be on the same Wi-Fi, " +
                     "or plug in USB, run adb reverse tcp:8081 tcp:8081 and use localhost:8081.\n" +
                     "Each server opens as its own app in Recents, so several projects can run at once. " +

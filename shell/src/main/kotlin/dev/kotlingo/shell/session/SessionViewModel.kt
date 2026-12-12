@@ -107,14 +107,15 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
 
     private suspend fun load(bundle: ServerMessage.BundleReady): RunningApp {
         val server = _session.value.server
-        val files = bundle.parts.associate { it.kind to app.parts.get(server, it) }
-        val dex = files[PartKind.Dex] ?: error("The bundle has no code")
-        val resources = files[PartKind.Resources]?.let { table ->
+        val files = bundle.parts.map { it.kind to app.parts.get(server, it) }
+        fun of(kind: PartKind) = files.filter { it.first == kind }.map { it.second }
+        val code = of(PartKind.Dex).ifEmpty { error("The bundle has no code") }
+        val resources = of(PartKind.Resources).singleOrNull()?.let { table ->
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 "This app has Android resources; Kotlin Go loads them on Android 11 and newer"
             }
             AppResources.open(table)
         }
-        return RunningApp(bundle.id, AppLoader.load(dex.readBytes()), resources, AppViewModels(app))
+        return RunningApp(bundle.id, AppLoader.load(code, of(PartKind.Library)), resources, AppViewModels(app))
     }
 }

@@ -106,6 +106,8 @@ abstract class KotlinGoRuntimeTask : DefaultTask() {
                         "minSdk" to minSdk.get(),
                         "bootClasspath" to bootClasspath.files.map { it.absolutePath },
                         "libraries" to libraries.files.map { it.absolutePath }.sorted(),
+                        // group:name:version of every library above: what a project needs beyond them is sent to the phone.
+                        "components" to componentIds.get(),
                         "aapt2" to aapt2.get().asFile.absolutePath,
                     ),
                 ),

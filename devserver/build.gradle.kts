@@ -44,10 +44,12 @@ application {
 distributions.main {
     contents {
         from(compilerPlugins) { into("plugins") }
+        // What the Kotlin Go app carries, so code is compiled against exactly that.
+        from(files(project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime.json")).builtBy(":shell:kotlinGoDebugRuntime"))
     }
 }
 
-// `gradlew :devserver:run --args="serve examples/hello"`: paths are relative to the repository root.
+// `gradlew :devserver:run --args="start examples/hello"`: paths are relative to the repository root.
 tasks.named<JavaExec>("run") {
     val runtimeManifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime.json")
     dependsOn(":shell:kotlinGoDebugRuntime")

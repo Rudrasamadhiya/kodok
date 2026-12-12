@@ -56,10 +56,17 @@ sealed interface ServerMessage {
 @Serializable
 data class BundlePart(val kind: PartKind, val hash: String, val sizeBytes: Int)
 
+/** Parts of one kind keep their order in a bundle: DEX files load in the order they are listed. */
 @Serializable
 enum class PartKind {
-    /** The app's classes, as one DEX file. */
+    /** The app's own classes: one DEX file per 65,536 methods. */
     @SerialName("dex") Dex,
+
+    /**
+     * Libraries the app uses that the shell does not carry, as DEX files. They change only when the
+     * project's dependencies do, so the shell keeps them loaded across edits.
+     */
+    @SerialName("library") Library,
 
     /** The app's compiled resources, as an APK-format resource table plus files. */
     @SerialName("resources") Resources,

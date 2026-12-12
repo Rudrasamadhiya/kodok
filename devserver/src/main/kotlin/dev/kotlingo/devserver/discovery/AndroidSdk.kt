@@ -1,4 +1,4 @@
-package dev.kotlingo.devserver.devclient
+package dev.kotlingo.devserver.discovery
 
 import java.nio.file.Path
 import java.util.Properties
@@ -9,8 +9,6 @@ import kotlin.io.path.isDirectory
 
 /** The Android SDK a project builds with, found the way Android Studio and Gradle look for it. */
 class AndroidSdk private constructor(val root: Path, private val declaredByProject: Boolean) {
-
-    val adb: Path get() = root.resolve("platform-tools").resolve(if (isWindows) "adb.exe" else "adb")
 
     /** Environment for the project's Gradle: points it at this SDK when the project does not say where one is. */
     val gradleEnvironment: Map<String, String>

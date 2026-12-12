@@ -21,6 +21,8 @@ data class RuntimeManifest(
     val libraries: List<String>,
     /** The Android resource compiler from the SDK the shell was built with. */
     val aapt2: String,
+    /** `group:name:version` of the libraries the shell carries. */
+    val components: List<String> = emptyList(),
 ) {
     val bootClasspathFiles: List<Path> get() = bootClasspath.map(::Path)
     val libraryFiles: List<Path> get() = libraries.map(::Path)
