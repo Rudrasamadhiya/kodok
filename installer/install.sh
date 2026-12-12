@@ -25,13 +25,13 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
   *UTF-8* | *utf-8* | *UTF8* | *utf8*) unicode=1; ok='✓'; bad='✗'; ellipsis='…' ;;
   *) unicode=; ok='+'; bad='x'; ellipsis='...' ;;
 esac
-columns=$( (stty size < /dev/tty) 2>/dev/null | awk '{ print $2 }') || columns=
+columns=$( (stty size < /dev/tty) 2>/dev/null | awk '{ print $2 }' 2>/dev/null) || columns=
 art=
 [ -n "$reset" ] && [ -n "$unicode" ] && [ "${columns:-0}" -ge 80 ] && art=1
 
 # The rocket card's art (made by installer/make-art.mjs terminal), 24 x 12 characters of block pixels in
 # three sizes: QUADRANT (2 x 2 per character, in every font), SEXTANT (2 x 3) and OCTANT (2 x 4), for
-# the terminals that draw those themselves. <size>_FLYING, the blue rocket flying (it hovers and rolls,
+# the terminals that draw those themselves. <size>_FLYING, the blue rocket flying (it hovers,
 # its flame flickers, stars stream past), a tenth of a second each; <size>_LEAVING, its pixels going out;
 # <size>_TYPING, the main Kotlin Go icon typed in behind a cursor; <size>_SPIN, the icon turned round in steps, played in SPIN_ORDER. ROCKET_COLOURS: letters, true colour,
 # xterm-256 fallback. Frames are split by spaces and rows by "/"; a capital sets the colour, a small
@@ -183,8 +183,11 @@ esac
 if [ "$os" = linux ] && ! { getconf GNU_LIBC_VERSION >/dev/null 2>&1 || ldd --version 2>&1 | grep -qi 'gnu\|glibc'; }; then
   fail "kotlingo needs a Linux with the GNU C library (glibc), such as Ubuntu, Debian or Fedora; Alpine is not supported."
 fi
-command -v curl >/dev/null || fail "curl is needed: install it with your package manager, then run this again."
-command -v tar >/dev/null || fail "tar is needed: install it with your package manager, then run this again."
+# What this script and kotlingo's own start script use. Desktops have them all; minimal container images
+# (openSUSE, Amazon Linux) can lack awk or xargs.
+missing=
+for tool in curl tar gzip awk sed xargs; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
+[ -z "$missing" ] || fail "Missing:$missing. Install with your package manager (awk: gawk, xargs: findutils), then run this again."
 
 version=${KOTLINGO_VERSION:-}
 if [ -z "$version" ]; then

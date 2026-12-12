@@ -206,11 +206,16 @@ jobs:
           sed 's#https://github.com/$repo/releases/download/v$version#http://127.0.0.1:8799/v$version#' installer/install.sh > release/install.sh
           cat > release/check.sh <<'EOF'
           set -e
-          # Minimal images may lack curl, tar or gzip; people install them with their package manager first.
-          # Only the missing ones: Amazon Linux's curl-minimal conflicts with its full curl.
+          # Minimal images may lack some of the tools install.sh and kotlingo use. The installer must name
+          # them; then they are installed with the package manager, as people would. Only the missing ones:
+          # Amazon Linux's curl-minimal conflicts with its full curl.
           need=""
-          for tool in curl tar gzip; do command -v "$tool" >/dev/null || need="$need $tool"; done
+          for tool in curl tar gzip awk sed xargs; do command -v "$tool" >/dev/null || need="$need $tool"; done
           if [ -n "$need" ]; then
+            out=$(sh /release/install.sh 2>&1 || true)
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | grep -q "Missing:\|Alpine is not supported"
+            need=$(echo $need | sed 's/awk/gawk/; s/xargs/findutils/')
             if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null
             elif command -v dnf >/dev/null; then dnf install -y -q $need
             elif command -v pacman >/dev/null; then pacman -Sy --noconfirm --quiet $need >/dev/null
@@ -266,6 +271,9 @@ jobs:
           (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
           # As in Terminal: script gives it a terminal, so the card is drawn. zsh is the Mac's shell.
+          # Some runner images already have ~/.local/bin on PATH, and then the installer rightly leaves
+          # ~/.zshrc alone; without it, as on a new Mac, it must add it there.
+          export PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$HOME/.local/bin" | paste -sd: -)
           SHELL=/bin/zsh TERM=xterm-256color TERM_PROGRAM=Apple_Terminal script -q /dev/null sh release/install.sh < /dev/null
           grep -q '.local/bin' "$HOME/.zshrc"
           # Piped into a log: plain lines, an update over the first install.
@@ -292,9 +300,9 @@ jobs:
         run: |
           $zip = "kotlingo-$env:VERSION-windows-x64.zip"
           $hash = (Get-FileHash "release/v$env:VERSION/$zip" -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Encoding ascii "release/v$env:VERSION/SHA256SUMS.txt" "$hash  $zip"
+          [IO.File]::WriteAllText("$PWD/release/v$env:VERSION/SHA256SUMS.txt", "$hash  $zip`n")
           $script = (Get-Content -Raw installer/install.ps1).Replace('https://github.com/$repo/releases/download/v$version', 'http://127.0.0.1:8799/v$version')
-          Set-Content -Encoding ascii -NoNewline release/install.ps1 $script
+          [IO.File]::WriteAllText("$PWD/release/install.ps1", $script)
           Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1' -WorkingDirectory release -WindowStyle Hidden
           Start-Sleep 2
       - name: Windows PowerShell 5.1
