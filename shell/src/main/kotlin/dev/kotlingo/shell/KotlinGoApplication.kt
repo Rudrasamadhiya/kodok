@@ -2,10 +2,12 @@ package dev.kotlingo.shell
 
 import android.app.Application
 import android.content.Context
+import android.content.res.AssetManager
+import android.content.res.Resources
 import android.os.Build
 import dev.kotlingo.protocol.ClientMessage
 import dev.kotlingo.protocol.PROTOCOL_VERSION
-import dev.kotlingo.shell.bundle.PartRepository
+import dev.kotlingo.client.PartRepository
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -20,8 +22,20 @@ class KotlinGoApplication : Application() {
         private set
     lateinit var hello: ClientMessage.Hello
         private set
-    lateinit var servers: ServerHistory
+    lateinit var projects: ProjectHistory
         private set
+    lateinit var settings: ShellSettings
+        private set
+
+    /**
+     * On Android 8.1 to 10: the shell's and the app in front's resources together. Libraries keep the
+     * application context (Media3, image loaders, WorkManager) and read resources and assets through it.
+     */
+    var combinedResources: Resources? = null
+
+    override fun getResources(): Resources = combinedResources ?: super.getResources()
+
+    override fun getAssets(): AssetManager = combinedResources?.assets ?: super.getAssets()
 
     /** The crash that ended the previous run, for the home screen to show until dismissed. */
     var lastCrash: String? = null
@@ -41,7 +55,9 @@ class KotlinGoApplication : Application() {
             .pingInterval(30, TimeUnit.SECONDS)
             .build()
         parts = PartRepository(File(filesDir, "kotlingo/parts"), httpClient)
-        servers = ServerHistory(getSharedPreferences("kotlingo", Context.MODE_PRIVATE))
+        val preferences = getSharedPreferences("kotlingo", Context.MODE_PRIVATE)
+        projects = ProjectHistory(preferences)
+        settings = ShellSettings(preferences)
         hello = ClientMessage.Hello(
             protocolVersion = PROTOCOL_VERSION,
             // Written at build time by the kotlinGo<Variant>Runtime task in shell/build.gradle.kts.

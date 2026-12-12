@@ -1,5 +1,6 @@
 package dev.kotlingo.devserver.discovery
 
+import dev.kotlingo.devserver.Console
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.absolute
@@ -20,8 +21,11 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
         class Failure(val message: String) : Result
     }
 
-    /** Runs the project's code generators and describes every Android module. Builds no APK. */
-    fun describe(): Result {
+    /**
+     * Runs the project's code generators and describes every Android module. Builds no APK. With
+     * [devClient], also compiles the app's resources, whose R class a development build's code needs.
+     */
+    fun describe(devClient: Boolean = false): Result {
         val wrapper = root.resolve(if (isWindows) "gradlew.bat" else "gradlew")
         val command = listOf(
             wrapper.toString(),
@@ -31,7 +35,7 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
             "--no-configuration-cache",
             "-I", Toolkit.initScript().toString(),
             "kotlingoModel",
-        )
+        ) + if (devClient) listOf("-Pkotlingo.devClient=true") else emptyList()
         val (result, time) = measureTimedValue {
             val process = ProcessBuilder(command)
                 .directory(root.toFile())
@@ -54,6 +58,43 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
             0 -> Result.Failure("No Android app module (com.android.application) in ${root}")
             else -> Result.Failure("Several app modules (${apps.joinToString { it.path }}); Kotlin Go runs projects with one")
         }
+    }
+
+    /** What `kotlingo build` got from Gradle: the folder the app's outputs are in, and its application id. */
+    class Built(val outputs: Path, val applicationId: String, val notes: List<String>)
+
+    /**
+     * Builds the app for [profile] (development, preview or production) with the build init script,
+     * showing Gradle's progress as it goes. Null when the build failed; Gradle has said why.
+     */
+    fun build(profile: String, properties: Map<String, String>): Built? {
+        val wrapper = root.resolve(if (isWindows) "gradlew.bat" else "gradlew")
+        val command = listOf(wrapper.toString(), "--console=plain", "-I", Toolkit.buildScript().toString(), "-Pkotlingo.profile=$profile") +
+            properties.map { (key, value) -> "-P$key=$value" } + "kotlingoBuild"
+        val process = ProcessBuilder(command)
+            .directory(root.toFile())
+            .redirectErrorStream(true)
+            .apply { environment().putAll(sdk.gradleEnvironment) }
+            .start()
+        val markers = mutableMapOf<String, String>()
+        val notes = mutableListOf<String>()
+        // Task names show progress; errors and Gradle's "What went wrong" part say why a build failed.
+        var failing = false
+        process.inputStream.bufferedReader().forEachLine { line ->
+            when {
+                line.startsWith("KOTLINGO_NOTE ") -> notes += line.removePrefix("KOTLINGO_NOTE ")
+                line.startsWith("KOTLINGO_") -> markers[line.substringBefore(' ')] = line.substringAfter(' ').trim()
+                line.startsWith("* Try:") -> failing = false
+                line.startsWith("FAILURE") || line.startsWith("* What went wrong") -> {
+                    failing = true
+                    Console.raw("    $line")
+                }
+                failing || line.startsWith("> Task") || line.startsWith("e: ") || line.startsWith("BUILD") -> Console.raw("    $line")
+            }
+        }
+        if (process.waitFor() != 0) return null
+        val outputs = markers["KOTLINGO_OUTPUT"] ?: return null
+        return Built(Path(outputs), markers["KOTLINGO_APPLICATION_ID"].orEmpty(), notes)
     }
 
     companion object {

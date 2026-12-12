@@ -30,6 +30,9 @@ class LibraryPlan private constructor(
 
     val resourceFolders: List<Path> get() = sent.flatMap { it.resources }.map(::Path)
 
+    /** Assets of the sent libraries; the shell's own libraries have theirs in the shell. */
+    val assetFolders: List<Path> get() = sent.flatMap { it.assets }.map(::Path)
+
     /** Packages of the sent libraries' R classes, read from their manifests. */
     val resourcePackages: List<String>
         get() = sent.filter { it.resources.isNotEmpty() }.mapNotNull { library ->

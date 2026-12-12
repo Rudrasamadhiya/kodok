@@ -92,7 +92,10 @@ class BuildPipeline(
             return fail(listOf(Diagnostic(e.message ?: "Could not generate the app's entry")))
         }
         val sources = (project.kotlinSources() + generated).associateWith { it.readText() }
-        val classpath = rClasses + runtime.bootClasspathFiles + runtime.libraryFiles + project.libraries.compileJars
+        val dev = project.devClient
+        // A development build has the app's own libraries and R class; the Kotlin Go app has its runtime.
+        val libraryJars = dev?.let { it.compileJars + listOf(it.rClassJar) } ?: (runtime.libraryFiles + project.libraries.compileJars)
+        val classpath = rClasses + runtime.bootClasspathFiles + libraryJars
         val setup = sha256Hex(
             (classpath.map { it.toString() } + compilerPlugins.map { it.toString() } + compiledResources?.rSignature.orEmpty())
                 .joinToString("\n").toByteArray(),
@@ -107,8 +110,7 @@ class BuildPipeline(
 
         val dexStart = TimeSource.Monotonic.markNow()
         val code = lastCode.takeIf { plan == IncrementalPlan.Plan.UpToDate } ?: run {
-            val dexClasspath = runtime.libraryFiles + project.libraries.compileJars
-            when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, dexClasspath, runtime.minSdk)) {
+            when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, dev?.minSdk ?: runtime.minSdk)) {
                 is Dexer.Result.Failure -> return fail(dexed.errors)
                 is Dexer.Result.Success -> dexed.files.map { Part(PartKind.Dex, it) }
             }

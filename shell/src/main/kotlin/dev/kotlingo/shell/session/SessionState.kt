@@ -4,7 +4,7 @@ import dev.kotlingo.api.KotlinGoEntry
 import dev.kotlingo.protocol.Diagnostic
 import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.bundle.AppViewModels
-import dev.kotlingo.shell.net.ServerAddress
+import dev.kotlingo.client.ServerAddress
 
 /** Everything one open app (one dev server, one task in Recents) shows. */
 data class Session(

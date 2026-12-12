@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The dev server is plain HTTP on the local network. -->
+    <application android:usesCleartextTraffic="true">
+
+        <!-- Created before the app's first activity: loads the latest code, then connects. -->
+        <provider
+            android:name=".DevClientProvider"
+            android:authorities="${applicationId}.kotlingo-devclient"
+            android:exported="false"
+            android:initOrder="1000" />
+
+        <activity
+            android:name=".DevLauncherActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Starts the app again in a fresh process once new code is saved. -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":kotlingo_restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

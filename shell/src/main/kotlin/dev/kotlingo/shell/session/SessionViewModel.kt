@@ -1,18 +1,20 @@
 package dev.kotlingo.shell.session
 
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.activity.ComponentActivity
+import dev.kotlingo.protocol.AgentResult
 import dev.kotlingo.protocol.ClientMessage
 import dev.kotlingo.protocol.PartKind
 import dev.kotlingo.protocol.ServerMessage
 import dev.kotlingo.shell.KotlinGoApplication
+import dev.kotlingo.shell.agent.AppAgent
 import dev.kotlingo.shell.bundle.AppLoader
 import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.bundle.AppViewModels
-import dev.kotlingo.shell.net.ConnectionEvent
-import dev.kotlingo.shell.net.DevServerConnection
-import dev.kotlingo.shell.net.ServerAddress
+import dev.kotlingo.client.ConnectionEvent
+import dev.kotlingo.client.DevServerConnection
+import dev.kotlingo.client.ServerAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,13 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
     /** The newest build the server announced, so Reload can start it over without the network. */
     private var latestBundle: ServerMessage.BundleReady? = null
 
+    /** Writes to the current connection; null while there is none. */
+    private var send: ((ClientMessage) -> Unit)? = null
+
+    /** The activity showing this session while it is started, for AI agents to act on. */
+    private var shownIn: ComponentActivity? = null
+    private val agent = AppAgent(activity = { shownIn }, session = { _session.value }, reload = ::reload)
+
     init {
         connect()
     }
@@ -50,6 +59,11 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
 
     fun dismissProblem() = _session.update { it.copy(problem = null) }
 
+    /** [activity] shows this session now, or nothing does when null. */
+    fun shownIn(activity: ComponentActivity?) {
+        shownIn = activity
+    }
+
     override fun onCleared() {
         _session.value.app?.retire()
     }
@@ -64,13 +78,17 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
 
     private suspend fun handle(event: ConnectionEvent) {
         when (event) {
-            is ConnectionEvent.Opened -> app.unsentCrash.getAndSet(null)?.let { event.send(ClientMessage.Crash(it)) }
+            is ConnectionEvent.Opened -> {
+                send = event.send
+                app.unsentCrash.getAndSet(null)?.let { event.send(ClientMessage.Crash(it)) }
+            }
             is ConnectionEvent.Lost -> _session.update { session ->
                 if (session.link is Link.Rejected) session else session.copy(link = Link.Reconnecting(event.reason), building = false)
             }
             is ConnectionEvent.Received -> when (val message = event.message) {
-                is ServerMessage.Welcome -> _session.update {
-                    it.copy(link = Link.Connected(message.projectName), projectName = message.projectName)
+                is ServerMessage.Welcome -> {
+                    app.projects.named(_session.value.server, message.projectName)
+                    _session.update { it.copy(link = Link.Connected(message.projectName), projectName = message.projectName) }
                 }
                 is ServerMessage.Rejected -> {
                     _session.update { it.copy(link = Link.Rejected(message.reason)) }
@@ -83,6 +101,19 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
                 is ServerMessage.BundleReady -> {
                     latestBundle = message
                     show(message, fresh = false)
+                }
+                is ServerMessage.AgentRequest -> {
+                    val reply = send
+                    viewModelScope.launch {
+                        val result = try {
+                            agent.run(message.command)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AgentResult("The phone failed: ${e.stackTraceToString().take(2000)}", failed = true)
+                        }
+                        reply?.invoke(ClientMessage.AgentReply(message.id, result))
+                    }
                 }
             }
         }
@@ -110,12 +141,7 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
         val files = bundle.parts.map { it.kind to app.parts.get(server, it) }
         fun of(kind: PartKind) = files.filter { it.first == kind }.map { it.second }
         val code = of(PartKind.Dex).ifEmpty { error("The bundle has no code") }
-        val resources = of(PartKind.Resources).singleOrNull()?.let { table ->
-            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                "This app has Android resources; Kotlin Go loads them on Android 11 and newer"
-            }
-            AppResources.open(table)
-        }
+        val resources = of(PartKind.Resources).singleOrNull()?.let { table -> AppResources.open(app, table) }
         return RunningApp(bundle.id, AppLoader.load(code, of(PartKind.Library)), resources, AppViewModels(app))
     }
 }

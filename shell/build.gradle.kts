@@ -37,7 +37,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
-    implementation(project(":protocol"))
+    implementation(project(":client"))
     implementation(libs.okhttp)
 
     // The Kotlin Go runtime: everything a loaded app can use. Adding a library here changes
@@ -62,6 +62,16 @@ dependencies {
     implementation(libs.accompanist.adaptive)
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
+    // Beyond Compose, SDK 1 carries what most apps reach for: camera, images, storage, media, QR codes.
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.datastore.preferences)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 }

@@ -41,8 +41,20 @@ data class EntryFunction(val packageName: String, val functionName: String) {
 /**
  * Android resources of a project: where they are, and the package their R class goes in.
  * [extraPackages] get an R class too: the project's other modules and libraries with resources.
+ * [assets] are folders packed alongside, lowest priority first, for `context.assets` and `asset:///` URIs.
  */
-data class ProjectResources(val roots: List<Path>, val namespace: String, val extraPackages: List<String> = emptyList())
+data class ProjectResources(
+    val roots: List<Path>,
+    val namespace: String,
+    val extraPackages: List<String> = emptyList(),
+    val assets: List<Path> = emptyList(),
+)
+
+/**
+ * A development build (`kotlingo build development`) runs the code instead of the Kotlin Go app: it
+ * compiles against the app's own libraries and R class, and the APK installed has the resources.
+ */
+data class DevClientTarget(val compileJars: List<Path>, val rClassJar: Path, val minSdk: Int)
 
 /** Libraries a project uses beyond the shell's: compiled against, and sent to the phone as library parts. */
 data class ProjectLibraries(val compileJars: List<Path>, val runtimeJars: List<Path>) {
@@ -67,6 +79,8 @@ class Project(
     val watchedRoots: List<Path>,
     /** Sources Kotlin Go writes for the project on every build, by file name. */
     private val generators: Map<String, () -> String> = emptyMap(),
+    /** Set when the code is for a development build of the app rather than the Kotlin Go app. */
+    val devClient: DevClientTarget? = null,
 ) {
     /** Where the dev server keeps generated code and build output, inside the project. */
     val workDir: Path = root.resolve(".kotlingo")
@@ -77,7 +91,8 @@ class Project(
 
     /** The generated sources as they should be now: the entry adapter, and whatever the project adds. */
     fun generatedSources(): Map<String, String> =
-        mapOf(ENTRY_ADAPTER to entryAdapterSource(entry)) + generators.mapValues { (_, generate) -> generate() }
+        if (devClient != null) emptyMap() // the development build starts its own activities
+        else mapOf(ENTRY_ADAPTER to entryAdapterSource(entry)) + generators.mapValues { (_, generate) -> generate() }
 
     /** Whether a change to [file] can affect the build. */
     fun isBuildInput(file: Path): Boolean =

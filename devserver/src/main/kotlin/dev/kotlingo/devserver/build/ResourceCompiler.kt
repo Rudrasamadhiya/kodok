@@ -83,6 +83,8 @@ class ResourceCompiler(private val runtime: RuntimeManifest, private val workDir
             if (resources.extraPackages.isNotEmpty()) addAll(listOf("--extra-packages", resources.extraPackages.joinToString(":")))
             add(compiled.first().toString())
             compiled.drop(1).forEach { addAll(listOf("-R", it.toString())) }
+            // A later assets folder's file replaces an earlier one's, so the app's own go last.
+            resources.assets.forEach { addAll(listOf("-A", it.toString())) }
         }
         if (!aapt2(*link.toTypedArray())) return failure(aapt2Output, displayPath)
 
@@ -136,7 +138,7 @@ class ResourceCompiler(private val runtime: RuntimeManifest, private val workDir
 
     /** Every file in the resource folders, with its size and age: any change means linking again. */
     private fun fingerprint(resources: ProjectResources): String =
-        (listOf(resources.namespace, resources.extraPackages.joinToString(":")) + resources.roots.map { "$it\n${folderFingerprint(it)}" })
+        (listOf(resources.namespace, resources.extraPackages.joinToString(":")) + (resources.roots + resources.assets).map { "$it\n${folderFingerprint(it)}" })
             .joinToString("\n")
 
     private fun folderFingerprint(root: Path): String = buildString {

@@ -1,0 +1,14 @@
+/* Kotlin Go's colors: Kotlin purple on quiet neutrals, like the app. */
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #2e2547;
+  --sl-color-accent: #7f52ff;
+  --sl-color-accent-high: #e6deff;
+  --sl-color-black: #0c0e14;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #eee9fe;
+  --sl-color-accent: #6a3ff5;
+  --sl-color-accent-high: #2b1470;
+}
+.hero img { filter: drop-shadow(0 12px 32px rgb(127 82 255 / 0.35)); }
+.sl-markdown-content td img { width: 72px; height: 72px; }

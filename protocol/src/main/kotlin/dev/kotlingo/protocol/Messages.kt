@@ -21,6 +21,11 @@ sealed interface ClientMessage {
     @Serializable
     @SerialName("crash")
     data class Crash(val stackTrace: String) : ClientMessage
+
+    /** The answer to the [ServerMessage.AgentRequest] with the same [id]. */
+    @Serializable
+    @SerialName("agentReply")
+    data class AgentReply(val id: String, val result: AgentResult) : ClientMessage
 }
 
 /** Dev server → phone. */
@@ -51,6 +56,11 @@ sealed interface ServerMessage {
     @Serializable
     @SerialName("buildFailed")
     data class BuildFailed(val diagnostics: List<Diagnostic>) : ServerMessage
+
+    /** An AI agent's command for the app on screen; the phone answers with an [ClientMessage.AgentReply]. */
+    @Serializable
+    @SerialName("agentRequest")
+    data class AgentRequest(val id: String, val command: AgentCommand) : ServerMessage
 }
 
 @Serializable

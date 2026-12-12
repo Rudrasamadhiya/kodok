@@ -1,103 +1,266 @@
 package dev.kotlingo.shell.home
 
+import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.kotlingo.shell.net.ServerAddress
+import dev.kotlingo.shell.RecentProject
+import dev.kotlingo.client.FoundServer
+import dev.kotlingo.client.ServerAddress
+import dev.kotlingo.shell.ui.LogoMark
+import dev.kotlingo.shell.ui.ProjectAvatar
+import dev.kotlingo.shell.ui.SectionTitle
+import dev.kotlingo.shell.ui.ShellIcons
 
+/** The Projects tab: open a project by scanning, by link, from this Wi-Fi, or from before. */
 @Composable
-fun HomeScreen(
+fun ProjectsTab(
     state: HomeState,
+    onScan: () -> Unit,
     onAddressInput: (String) -> Unit,
     onConnect: () -> Unit,
-    onOpenRecent: (ServerAddress) -> Unit,
+    onOpen: (ServerAddress) -> Unit,
     onForget: (ServerAddress) -> Unit,
     onDismissCrash: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Scaffold { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Kotlin Go", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Run your Kotlin app straight from your PC. Every save rebuilds it and shows up here, no APK needed.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    var typing by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Header(state.sdk)
 
-            Spacer(Modifier.heightIn(min = 8.dp))
-
-            OutlinedTextField(
-                value = state.addressInput,
-                onValueChange = onAddressInput,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Dev server address") },
-                placeholder = { Text("192.168.1.5:8081") },
-                singleLine = true,
-                isError = state.addressError != null,
-                supportingText = state.addressError?.let { error -> @Composable { Text(error) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onConnect() }),
-            )
-            Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Connect") }
-
-            if (state.recentServers.isNotEmpty()) {
-                Text("Recently opened", style = MaterialTheme.typography.titleMedium)
-                state.recentServers.forEach { server -> RecentServer(server, onOpenRecent, onForget) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onScan, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
+                Icon(ShellIcons.Scan, contentDescription = null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Scan QR code")
             }
+            OutlinedButton(onClick = { typing = !typing }, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
+                Icon(ShellIcons.Link, contentDescription = null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Enter link")
+            }
+        }
+        AnimatedVisibility(typing) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.addressInput,
+                    onValueChange = onAddressInput,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("kotlingo://192.168.1.5:8081") },
+                    singleLine = true,
+                    isError = state.addressError != null,
+                    supportingText = state.addressError?.let { error -> @Composable { Text(error) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { onConnect() }),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                Button(onClick = onConnect, modifier = Modifier.padding(top = 4.dp)) { Text("Open") }
+            }
+        }
 
+        state.lastCrash?.let { CrashCard(it, onDismissCrash) }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("On this network")
+                if (state.nearby.isEmpty()) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+            }
+            if (state.nearby.isEmpty()) EmptyNearby() else state.nearby.forEach { NearbyRow(it, onOpen) }
+        }
+
+        if (state.recent.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionTitle("Recently opened")
+                state.recent.take(RECENT_SHOWN).forEach { RecentRow(it, onOpen, onForget) }
+            }
+        }
+
+        if (state.settings.developerConnections) UsbCard()
+    }
+}
+
+@Composable
+private fun Header(sdk: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LogoMark(44.dp)
+        Column(Modifier.weight(1f)) {
+            Text("Kotlin Go", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                "On your PC, in your Android project: kotlingo start\n" +
-                    "Use the address it prints. Phone and PC must be on the same Wi-Fi, " +
-                    "or plug in USB, run adb reverse tcp:8081 tcp:8081 and use localhost:8081.\n" +
-                    "Each server opens as its own app in Recents, so several projects can run at once. " +
-                    "Shake the phone inside an app for Reload and the other dev tools.",
-                style = MaterialTheme.typography.bodySmall,
+                "Run your Compose app live from your PC",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            state.lastCrash?.let { CrashCard(it, onDismissCrash) }
+        }
+        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+            Text(
+                "SDK $sdk",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun RecentServer(server: ServerAddress, onOpen: (ServerAddress) -> Unit, onForget: (ServerAddress) -> Unit) {
-    OutlinedCard(onClick = { onOpen(server) }, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(server.toString(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onForget(server) }) { Text("Remove") }
+private fun EmptyNearby() {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(ShellIcons.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Looking for dev servers", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Run kotlingo start in your project on a PC on this Wi-Fi. It shows up here by itself.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NearbyRow(found: FoundServer, onOpen: (ServerAddress) -> Unit) {
+    ProjectRow(
+        server = found.server,
+        title = found.info.name,
+        subtitle = found.server.link,
+        hasIcon = found.info.hasIcon,
+        onClick = { onOpen(found.server) },
+        trailing = { BuildBadge(found.info.build) },
+    )
+}
+
+@Composable
+private fun RecentRow(project: RecentProject, onOpen: (ServerAddress) -> Unit, onForget: (ServerAddress) -> Unit) {
+    ProjectRow(
+        server = project.server,
+        title = project.title,
+        subtitle = "${project.server.link} · ${DateUtils.getRelativeTimeSpanString(project.openedAt)}",
+        hasIcon = true,
+        onClick = { onOpen(project.server) },
+        trailing = {
+            IconButton(onClick = { onForget(project.server) }) {
+                Icon(ShellIcons.Close, contentDescription = "Remove ${project.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+    )
+}
+
+/** One project: its icon, name and link, opened with a tap. */
+@Composable
+fun ProjectRow(
+    server: ServerAddress,
+    title: String,
+    subtitle: String,
+    hasIcon: Boolean,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    OutlinedCard(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ProjectAvatar(server, title, hasIcon)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun BuildBadge(build: String) {
+    val (label, color) = when (build) {
+        "ready" -> "Ready" to Color(0xFF16A34A)
+        "building" -> "Building" to Color(0xFFD97706)
+        else -> "Error" to MaterialTheme.colorScheme.error
+    }
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.14f), modifier = Modifier.padding(end = 8.dp)) {
+        Text(
+            label,
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun UsbCard() {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Over USB", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "With USB debugging on, run adb reverse tcp:8081 tcp:8081 on the PC, then enter kotlingo://localhost:8081. " +
+                    "Hide this card in Profile.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -130,4 +293,6 @@ private fun CrashCard(stackTrace: String, onDismiss: () -> Unit) {
     }
 }
 
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
 private const val CRASH_PREVIEW_LINES = 12
+private const val RECENT_SHOWN = 5

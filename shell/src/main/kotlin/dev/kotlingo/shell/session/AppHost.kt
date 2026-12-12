@@ -1,5 +1,8 @@
 package dev.kotlingo.shell.session
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,29 +10,51 @@ import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.kotlingo.shell.bundle.AppResources
 
 /**
- * Shows one build of the loaded app as if it were the activity's own content: its resources
- * resolve through the activity's Resources, and its ViewModels live in the build's own store.
+ * Shows one build of the loaded app as if it were the activity's own content: its resources and
+ * assets resolve through the activity's Resources, and its ViewModels live in the build's own store.
  */
 @Composable
 fun AppHost(app: RunningApp) {
     // Keyed by the instance: a new build, or a reload of the same one, starts with fresh state.
     key(app) {
-        val resources = LocalContext.current.resources
-        // Attached during composition, before the app's content below asks for any resource.
-        app.resources?.let { appResources -> remember(resources) { ResourcesAttachment(appResources, resources) } }
-        CompositionLocalProvider(LocalViewModelStoreOwner provides app.viewModels) {
+        val context = LocalContext.current
+        val resources = app.resources
+        if (resources is AppResources.Loaded) {
+            // Attached during composition, before the app's content below asks for any resource. Also to the
+            // application's: libraries keep the application context (Media3, image loaders, WorkManager) and
+            // read resources and assets through it. Two apps open at once share it, the newer one winning.
+            remember(context.resources) { ResourcesAttachment(resources, context.resources) }
+            remember(context.applicationContext.resources) { ResourcesAttachment(resources, context.applicationContext.resources) }
+        }
+        val locals = buildList {
+            add(LocalViewModelStoreOwner provides app.viewModels)
+            if (resources is AppResources.Combined) {
+                // Compose read the activity's Resources before this build arrived; hand it the combined ones.
+                val combined = remember(context, resources) { CombinedResourcesContext(context, resources.resources) }
+                add(LocalContext provides combined)
+                add(LocalResources provides resources.resources)
+            }
+        }
+        CompositionLocalProvider(*locals.toTypedArray()) {
             app.entry.Content()
         }
     }
 }
 
+/** [base], with the app's resources and assets in place of the shell's. */
+private class CombinedResourcesContext(base: Context, private val combined: Resources) : ContextWrapper(base) {
+    override fun getResources(): Resources = combined
+    override fun getAssets(): AssetManager = combined.assets
+}
+
 /** Keeps [appResources] added to [resources] for as long as it stays in the composition. */
 private class ResourcesAttachment(
-    private val appResources: AppResources,
+    private val appResources: AppResources.Loaded,
     private val resources: Resources,
 ) : RememberObserver {
     init {

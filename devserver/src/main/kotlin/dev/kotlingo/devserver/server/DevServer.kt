@@ -7,9 +7,17 @@ import dev.kotlingo.devserver.build.Bundle
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
 import dev.kotlingo.devserver.watch.SourceWatcher
+import dev.kotlingo.protocol.AGENT_PATH
+import dev.kotlingo.protocol.AgentCommand
+import dev.kotlingo.protocol.AgentResult
 import dev.kotlingo.protocol.BundlePart
 import dev.kotlingo.protocol.ClientMessage
+import dev.kotlingo.protocol.DEV_CLIENT_RUNTIME_PREFIX
 import dev.kotlingo.protocol.Diagnostic
+import dev.kotlingo.protocol.ICON_PATH
+import dev.kotlingo.protocol.INFO_PATH
+import dev.kotlingo.protocol.KOTLINGO_SDK
+import dev.kotlingo.protocol.ProjectInfo
 import dev.kotlingo.protocol.PROTOCOL_VERSION
 import dev.kotlingo.protocol.ProtocolJson
 import dev.kotlingo.protocol.SOCKET_PATH
@@ -23,8 +31,11 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
 import io.ktor.server.response.respond
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
@@ -48,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Watches the project, rebuilds on every save and serves the result:
- * build events over a WebSocket, bundles over HTTP.
+ * build events over a WebSocket, bundles over HTTP, and an AI agent's commands to the phone.
  */
 class DevServer(
     private val project: Project,
@@ -80,6 +91,8 @@ class DevServer(
     private val bundles = BundleStore()
     private val state = MutableStateFlow<BuildState>(BuildState.Building)
     private val buildRequests = Channel<Unit>(Channel.CONFLATED)
+    private val agent = AgentRelay()
+    private val icon by lazy { ProjectIcon.find(project) }
 
     fun run() {
         scope.launch(Dispatchers.IO) { buildLoop() }
@@ -87,6 +100,8 @@ class DevServer(
             SourceWatcher(project.watchedRoots, project::isBuildInput).changes().collect { buildRequests.send(Unit) }
         }
         buildRequests.trySend(Unit)
+        val announcer = LanAnnouncer(project.name, port).apply { start(lanAddresses()) }
+        Runtime.getRuntime().addShutdownHook(Thread(announcer::close))
 
         embeddedServer(CIO, port = port, host = "0.0.0.0") {
             install(WebSockets) {
@@ -101,6 +116,21 @@ class DevServer(
                     else call.respondBytes(part.bytes, ContentType.Application.OctetStream)
                 }
                 webSocket(SOCKET_PATH) { serve() }
+                get(INFO_PATH) { call.respondText(ProtocolJson.encodeToString(ProjectInfo.serializer(), info()), ContentType.Application.Json) }
+                get(ICON_PATH) {
+                    val image = icon ?: return@get call.respond(HttpStatusCode.NotFound)
+                    call.respondBytes(image.bytes, image.type)
+                }
+                get(AGENT_PATH) { call.respondText(ProtocolJson.encodeToString(AgentServerStatus.serializer(), status()), ContentType.Application.Json) }
+                post(AGENT_PATH) {
+                    val command = try {
+                        ProtocolJson.decodeFromString(AgentCommand.serializer(), call.receiveText())
+                    } catch (e: SerializationException) {
+                        return@post call.respond(HttpStatusCode.BadRequest, e.message.orEmpty())
+                    }
+                    val result = agent.request(command)
+                    call.respondText(ProtocolJson.encodeToString(AgentResult.serializer(), result), ContentType.Application.Json)
+                }
             }
         }.start(wait = true)
     }
@@ -149,6 +179,7 @@ class DevServer(
         Console.success("${hello.device} connected")
         send(ServerMessage.Welcome(project.name))
         val pushes = launch { state.collect { send(it.message) } }
+        val phone = AgentRelay.Phone(hello.device) { send(it) }.also(agent::connected)
         try {
             while (true) {
                 when (val message = receiveMessage() ?: break) {
@@ -156,18 +187,46 @@ class DevServer(
                         Console.error("${hello.device}: the app crashed")
                         Console.raw(message.stackTrace.prependIndent("    "))
                     }
+                    is ClientMessage.AgentReply -> agent.replied(message)
                     is ClientMessage.Hello -> Unit // only meaningful as the first message
                 }
             }
         } finally {
+            agent.disconnected(phone)
             pushes.cancel()
             Console.info("${hello.device} disconnected")
         }
     }
 
+    private fun info() = ProjectInfo(
+        name = project.name,
+        sdk = KOTLINGO_SDK,
+        hasIcon = icon != null,
+        build = when (state.value) {
+            BuildState.Building -> "building"
+            is BuildState.Ready -> "ready"
+            is BuildState.Failed -> "failed"
+        },
+    )
+
+    private fun status() = AgentServerStatus(
+        project = project.name,
+        root = project.root.toString(),
+        devices = agent.devices,
+        build = when (val current = state.value) {
+            BuildState.Building -> "building"
+            is BuildState.Ready -> "ready"
+            is BuildState.Failed -> "failed:\n" + current.message.diagnostics.joinToString("\n")
+        },
+    )
+
     private fun rejection(hello: ClientMessage.Hello): String? = when {
         hello.protocolVersion != PROTOCOL_VERSION ->
             "This Kotlin Go app speaks protocol ${hello.protocolVersion}, the dev server speaks $PROTOCOL_VERSION. Install the matching shell app."
+        project.devClient != null -> if (hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX)) null
+            else "This dev server runs for the app's development build. Open the project in that build, or restart kotlingo start without --dev-client."
+        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) ->
+            "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
         hello.runtimeId != runtime.id ->
             "This Kotlin Go app was built with different libraries than the dev server compiles against. Rebuild and reinstall the shell app."
         else -> null

@@ -1,0 +1,23 @@
+{
+  "repository": "Rudrasamadhiya/kotlin-go",
+  "releases": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "sdk": 1,
+      "published": false,
+      "minAndroid": "8.1 (API 27)",
+      "notes": [
+        "`kotlingo start` runs any Gradle Compose app in the Kotlin Go app over Wi-Fi; only changed files are compiled.",
+        "Projects home screen: dev servers on your Wi-Fi appear by themselves, with their own app icons.",
+        "QR codes: scan the one `kotlingo start` prints, from the app or the phone's camera.",
+        "`kotlingo://` links for every dev server.",
+        "Build profiles: `kotlingo build development | preview | production`.",
+        "Development builds: your own app plus Kotlin Go's dev client, updated live by `kotlingo start --dev-client`.",
+        "`kotlingo mcp`: an MCP server so AI agents can read and drive the app on the phone.",
+        "SDK 1: Compose, Material 3, Navigation, Lifecycle, CameraX, Coil, DataStore, Media3, ZXing and more built in.",
+        "Local profile with your projects and settings, light and dark themes, the Launch icon system."
+      ]
+    }
+  ]
+}

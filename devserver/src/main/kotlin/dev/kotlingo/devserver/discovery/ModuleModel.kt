@@ -23,6 +23,8 @@ data class ModuleModel(
     val sources: List<String>,
     /** Resource folders in layers, lowest priority first. */
     val resources: List<List<String>>,
+    /** Asset folders, lowest priority first. */
+    val assets: List<String> = emptyList(),
     /** The merged manifest of an application module. */
     val manifest: String? = null,
     /** Kotlin compiler plugins the module applies: compose, serialization, parcelize. */
@@ -31,6 +33,10 @@ data class ModuleModel(
     val buildTimePlugins: List<String> = emptyList(),
     /** For the application module: every external library it runs with. */
     val libraries: List<LibraryModel> = emptyList(),
+    /** The app's R class as Gradle compiled it; only asked for by `kotlingo start --dev-client`. */
+    val rClassJar: String? = null,
+    /** Kotlin Go's own dev client code: a development build runs it from the APK, never from the dev server. */
+    val devClientCode: Boolean = false,
 ) {
     val isApplication: Boolean get() = kind == "application"
     val buildPath: Path get() = Path(buildDir)
@@ -39,6 +45,7 @@ data class ModuleModel(
     /** Source folders the developer edits: generated ones live in the build folder. */
     val editedSources: List<Path> get() = sourcePaths.filterNot { it.startsWith(buildPath) }
     val resourceFolders: List<Path> get() = resources.flatten().map(::Path)
+    val assetFolders: List<Path> get() = assets.map(::Path)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -58,6 +65,8 @@ data class LibraryModel(
     val compileJars: List<String> = emptyList(),
     /** Android resource folders of an AAR. */
     val resources: List<String> = emptyList(),
+    /** Asset folders of an AAR, opened with `context.assets`. */
+    val assets: List<String> = emptyList(),
     val manifest: String? = null,
     /** Whether it carries native (.so) libraries. */
     val nativeCode: Boolean = false,

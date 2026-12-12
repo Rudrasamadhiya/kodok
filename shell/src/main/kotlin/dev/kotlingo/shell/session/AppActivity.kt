@@ -3,10 +3,13 @@ package dev.kotlingo.shell.session
 import android.app.ActivityManager.TaskDescription
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetManager
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import dev.kotlingo.client.ShakeDetector
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -21,8 +24,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.kotlingo.shell.KotlinGoApplication
+import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.home.HomeActivity
-import dev.kotlingo.shell.net.ServerAddress
+import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.ui.ShellTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -43,6 +47,9 @@ class AppActivity : ComponentActivity() {
     }
 
     private var menuOpen by mutableStateOf(false)
+
+    /** On Android 8.1 to 10: the shell's and the loaded app's resources together, given out as this activity's. */
+    private var combinedResources: Resources? = null
     private lateinit var shake: ShakeDetector
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +61,13 @@ class AppActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.session.map { it.title }.distinctUntilChanged().collect(::setTaskLabel)
             }
+        }
+        lifecycleScope.launch {
+            viewModel.session.map { (it.app?.resources as? AppResources.Combined)?.resources }.distinctUntilChanged()
+                .collect { resources ->
+                    combinedResources = resources
+                    if (resources != null) (application as KotlinGoApplication).combinedResources = resources
+                }
         }
 
         setContent {
@@ -82,13 +96,16 @@ class AppActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.shownIn(this)
         // Android may have cut the network while this app was in the background: don't wait out the backoff.
         viewModel.reconnectNow()
     }
 
     override fun onResume() {
         super.onResume()
-        shake.start()
+        // The app in front is the one whose resources the application context shows.
+        combinedResources?.let { (application as KotlinGoApplication).combinedResources = it }
+        if ((application as KotlinGoApplication).settings.settings.value.shakeForMenu) shake.start()
     }
 
     override fun onPause() {
@@ -96,11 +113,21 @@ class AppActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        viewModel.shownIn(null)
+        super.onStop()
+    }
+
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode != KeyEvent.KEYCODE_MENU) return super.onKeyUp(keyCode, event)
         menuOpen = true
         return true
     }
+
+    // Code that asks the activity itself, as the app's own activity code does, gets the app's resources too.
+    override fun getResources(): Resources = combinedResources ?: super.getResources()
+
+    override fun getAssets(): AssetManager = combinedResources?.assets ?: super.getAssets()
 
     /** The name Recents shows for this task. */
     private fun setTaskLabel(label: String) {

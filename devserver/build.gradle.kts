@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.compression)
     implementation(libs.coroutines.core)
+    implementation(libs.jmdns)
+    implementation(libs.zxing.core)
     runtimeOnly(libs.slf4j.nop)
     compilerPlugins(libs.kotlin.compose.compiler.plugin)
     compilerPlugins(libs.kotlin.serialization.compiler.plugin)
@@ -40,9 +42,15 @@ application {
     applicationDefaultJvmArgs = listOf("-Xmx1g", "-XX:+UseSerialGC", "-Dstdout.encoding=UTF-8")
 }
 
+// The dev client is published to a Maven folder first; it ships in devclient/.
+tasks.named("installDist") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish") }
+tasks.named("distZip") { dependsOn(":protocol:publish", ":client:publish", ":devclient:publish") }
+
 // An installed dev server (gradlew :devserver:installDist) finds its compiler plugins next to `lib`.
 distributions.main {
     contents {
+        // The Maven folder `kotlingo build development` adds dev.kotlingo:devclient from.
+        into("devclient") { from(rootProject.layout.buildDirectory.dir("devclient-repo")) }
         from(compilerPlugins) { into("plugins") }
         // What the Kotlin Go app carries, so code is compiled against exactly that.
         from(files(project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime.json")).builtBy(":shell:kotlinGoDebugRuntime"))

@@ -3,36 +3,51 @@ package dev.kotlingo.shell.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.kotlingo.protocol.KOTLINGO_SDK
 import dev.kotlingo.shell.KotlinGoApplication
-import dev.kotlingo.shell.net.ServerAddress
+import dev.kotlingo.shell.RecentProject
+import dev.kotlingo.shell.Settings
+import dev.kotlingo.client.FoundServer
+import dev.kotlingo.client.LanDiscovery
+import dev.kotlingo.client.ServerAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 data class HomeState(
+    /** Dev servers announcing themselves on this Wi-Fi. */
+    val nearby: List<FoundServer> = emptyList(),
+    /** Projects opened before, newest first. */
+    val recent: List<RecentProject> = emptyList(),
+    val settings: Settings = Settings(),
     /** What is in the address field. */
-    val addressInput: String,
+    val addressInput: String = "",
     val addressError: String? = null,
     /** Stack trace of a crash from the previous run, until dismissed. */
     val lastCrash: String? = null,
-    /** Dev servers opened before, newest first. */
-    val recentServers: List<ServerAddress> = emptyList(),
-)
+) {
+    val sdk: Int get() = KOTLINGO_SDK
+}
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as KotlinGoApplication
-    private val history = app.servers
+    private val discovery = LanDiscovery(app, app.httpClient)
 
-    private val form = MutableStateFlow(
-        HomeState(addressInput = history.servers.value.firstOrNull()?.toString().orEmpty(), lastCrash = app.lastCrash),
-    )
+    private val form = MutableStateFlow(HomeState(lastCrash = app.lastCrash))
 
-    val state: StateFlow<HomeState> = combine(form, history.servers) { form, servers -> form.copy(recentServers = servers) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), form.value)
+    private val nearby = discovery.servers().catch { emitAll(flowOf(emptyList())) }
+
+    val state: StateFlow<HomeState> =
+        combine(form, nearby, app.projects.projects, app.settings.settings) { form, nearby, recent, settings ->
+            form.copy(nearby = nearby, recent = recent, settings = settings)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), form.value)
 
     fun onAddressInput(text: String) = form.update { it.copy(addressInput = text, addressError = null) }
 
@@ -40,17 +55,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun typedServer(): ServerAddress? {
         val server = ServerAddress.parse(form.value.addressInput)
         if (server == null) {
-            form.update { it.copy(addressError = "Enter the address the dev server printed, like 192.168.1.5:8081") }
+            form.update { it.copy(addressError = "Enter the link the dev server printed, like kotlingo://192.168.1.5:8081") }
             return null
         }
-        form.update { it.copy(addressInput = server.toString()) }
-        return opened(server)
+        form.update { it.copy(addressInput = "") }
+        return server
     }
 
     /** Records that [server] is being opened, so it leads the recent list. */
-    fun opened(server: ServerAddress): ServerAddress = server.also(history::remember)
+    fun opened(server: ServerAddress) = app.projects.opened(server)
 
-    fun forget(server: ServerAddress) = history.forget(server)
+    fun forget(server: ServerAddress) = app.projects.forget(server)
+
+    fun clearHistory() = app.projects.clear()
+
+    fun updateSettings(change: (Settings) -> Settings) = app.settings.update(change)
 
     fun dismissCrash() {
         app.lastCrash = null

@@ -4,11 +4,14 @@ import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 
 /** Bumped whenever a message changes shape; the server refuses shells that speak another version. */
-const val PROTOCOL_VERSION = 3
+const val PROTOCOL_VERSION = 4
 
 const val DEFAULT_PORT = 8081
 
-/** WebSocket endpoint: live build events go server → phone, hello and crash reports phone → server. */
+/** Dev servers take the first free port from [DEFAULT_PORT] among this many; `kotlingo mcp` looks there. */
+const val PORT_SEARCH = 20
+
+/** WebSocket endpoint: build events and agent requests go server → phone; hello, crash reports and agent replies come back. */
 const val SOCKET_PATH = "/ws"
 
 /** HTTP endpoint serving one bundle part by its content hash. */

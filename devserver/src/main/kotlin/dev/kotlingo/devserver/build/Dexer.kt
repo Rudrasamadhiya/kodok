@@ -44,6 +44,9 @@ class Dexer {
             override fun error(diagnostic: D8Diagnostic) {
                 errors += Diagnostic(diagnostic.diagnosticMessage)
             }
+
+            // D8's info notes are about bytecode in other people's jars (e.g. stripped debug info); nothing to act on.
+            override fun info(diagnostic: D8Diagnostic) = Unit
         }
         try {
             D8.run(
