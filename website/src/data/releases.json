@@ -3,9 +3,9 @@
   "releases": [
     {
       "version": "0.2.0",
-      "date": "2026-12-12",
+      "date": "2026-12-13",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "`kotlingo start` runs any Gradle Compose app in the Kotlin Go app over Wi-Fi; only changed files are compiled.",
