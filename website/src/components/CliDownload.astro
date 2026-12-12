@@ -1,0 +1,102 @@
+---
+// One big "Download for <your computer>" button, as git-scm.com has: the page works out the visitor's
+// system and processor, and the button downloads that installer straight away (GitHub serves release
+// files as attachments, so they land in the Downloads folder). Every other system is listed below it.
+// On a phone it offers the Kotlin Go app instead, which is the part that goes there.
+import { appFile, asset, releases } from '../data/releases.mjs';
+
+interface Props {
+  /** A release from releases.json; the newest by default. */
+  release?: (typeof releases)[number];
+}
+const { release = releases[0] } = Astro.props;
+const v = release.version;
+
+const targets = {
+  windows: { name: 'Windows', detail: '64-bit installer (.exe) · no administrator rights', file: `kotlingo-${v}-windows-x64-setup.exe` },
+  'mac-arm': { name: 'macOS · Apple silicon', detail: 'Installer (.pkg) · M1 and newer', file: `kotlingo-${v}-macos-arm64.pkg` },
+  'mac-intel': { name: 'macOS · Intel', detail: 'Installer (.pkg)', file: `kotlingo-${v}-macos-x64.pkg` },
+  'linux-x64': { name: 'Linux', detail: '64-bit (.tar.gz) · Ubuntu, Debian, Fedora, Arch and more', file: `kotlingo-${v}-linux-x64.tar.gz` },
+  'linux-arm': { name: 'Linux · ARM', detail: 'ARM 64-bit (.tar.gz)', file: `kotlingo-${v}-linux-arm64.tar.gz` },
+  phone: { name: 'Android', detail: 'The Kotlin Go app (.apk) · kotlingo itself goes on your computer', file: appFile(v) },
+};
+const links = Object.fromEntries(Object.entries(targets).map(([id, t]) => [id, { ...t, href: asset(v, t.file) }]));
+const computers = Object.entries(links).filter(([id]) => id !== 'phone');
+const first = links.windows;
+---
+
+<div class="cli-download" data-links={JSON.stringify(links)}>
+  <a class="big" href={first.href} download>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4l-5.7-5.7 1.4-1.4 3.3 3.3V3ZM4 18h16v2H4v-2Z" /></svg>
+    <span>
+      <strong>Download for <span data-name>{first.name}</span></strong>
+      <small><span data-detail>{first.detail}</span> · v{v}</small>
+    </span>
+  </a>
+  {!release.published && <p class="soon">The download starts once v{v} is published on GitHub Releases.</p>}
+  <p class="others">
+    <span>Other systems:</span>
+    {computers.map(([id, t]) => <a href={t.href} data-id={id} download>{t.name}</a>)}
+    <a href={links.phone.href} data-id="phone" download>Android app (.apk)</a>
+  </p>
+</div>
+
+<script>
+  type Link = { name: string; detail: string; href: string };
+  type HighEntropy = { getHighEntropyValues(hints: string[]): Promise<{ architecture?: string }> };
+
+  /** The processor family, where the browser says (Chrome and Edge); otherwise guessed from the GPU. */
+  async function arm(): Promise<boolean | undefined> {
+    const data = (navigator as Navigator & { userAgentData?: HighEntropy }).userAgentData;
+    if (data) {
+      try {
+        const { architecture } = await data.getHighEntropyValues(['architecture']);
+        if (architecture) return architecture === 'arm';
+      } catch { /* not allowed: guess below */ }
+    }
+    if (/aarch64|arm64|armv8/i.test(navigator.userAgent)) return true;
+    // Safari says neither; an Apple GPU means Apple silicon.
+    const gl = document.createElement('canvas').getContext('webgl');
+    const renderer = gl ? String(gl.getParameter(gl.RENDERER)) : '';
+    if (/apple m\d|apple gpu/i.test(renderer)) return true;
+    if (/intel|amd|radeon|nvidia/i.test(renderer)) return false;
+    return undefined;
+  }
+
+  async function mine(): Promise<string | null> {
+    const ua = navigator.userAgent;
+    if (/Android|iPhone|iPad/i.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1)) return 'phone';
+    if (/Windows/i.test(ua)) return 'windows';
+    if (/Mac/i.test(ua)) return (await arm()) === false ? 'mac-intel' : 'mac-arm';
+    if (/Linux|X11|CrOS/i.test(ua)) return (await arm()) ? 'linux-arm' : 'linux-x64';
+    return null;
+  }
+
+  mine().then((id) => {
+    if (!id) return;
+    document.querySelectorAll<HTMLElement>('.cli-download').forEach((box) => {
+      const link: Link | undefined = JSON.parse(box.dataset.links ?? '{}')[id];
+      const big = box.querySelector<HTMLAnchorElement>('.big');
+      if (!link || !big) return;
+      big.href = link.href;
+      big.querySelector('[data-name]')!.textContent = link.name;
+      big.querySelector('[data-detail]')!.textContent = link.detail;
+      box.querySelectorAll<HTMLElement>('.others a').forEach((a) => { a.hidden = a.dataset.id === id; });
+    });
+  });
+</script>
+
+<style>
+  .cli-download { margin: 1.25rem 0 1.75rem; }
+  .big { display: inline-flex; align-items: center; gap: 0.9rem; padding: 0.95rem 1.5rem 0.95rem 1.2rem; border-radius: 14px; background: var(--sl-color-accent); color: #fff; text-decoration: none; box-shadow: 0 10px 24px -12px rgb(80 40 200 / 0.6); transition: transform 0.15s, box-shadow 0.15s, background 0.15s; }
+  .big:hover { color: #fff; background: var(--sl-color-accent-high); transform: translateY(-1px); box-shadow: 0 14px 28px -12px rgb(80 40 200 / 0.7); }
+  :global([data-theme='dark']) .big:hover { background: var(--sl-color-accent-low); }
+  .big svg { width: 28px; height: 28px; fill: currentColor; flex: none; }
+  .big > span { display: flex; flex-direction: column; gap: 0.1rem; }
+  .big strong { font-size: 1.15rem; line-height: 1.25; }
+  .big small { font-size: 0.82rem; opacity: 0.85; }
+  .soon { margin: 0.6rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-text-accent); }
+  .others { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0.8rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+  .others a { color: var(--sl-color-text-accent); }
+  .others a[hidden] { display: none; }
+</style>
