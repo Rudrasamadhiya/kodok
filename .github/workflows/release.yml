@@ -90,7 +90,7 @@ jobs:
       matrix:
         include:
           - { runner: windows-latest, os: windows, arch: x64 }
-          - { runner: macos-14, os: macos, arch: arm64 }
+          - { runner: macos-15, os: macos, arch: arm64 }
           - { runner: macos-15-intel, os: macos, arch: x64 }
           - { runner: ubuntu-latest, os: linux, arch: x64 }
           - { runner: ubuntu-24.04-arm, os: linux, arch: arm64 }
@@ -247,7 +247,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14, arch: arm64 }
+          - { runner: macos-15, arch: arm64 }
           - { runner: macos-15-intel, arch: x64 }
     runs-on: ${{ matrix.runner }}
     env:
