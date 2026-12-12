@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in the Kotlin Go app, the kotlingo CLI or the docs doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Security problems go to SECURITY.md instead, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. kotlingo start in ...
+        2. Open the address on the phone
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Kotlin Go app version and SDK
+      placeholder: 0.2.0, SDK 1
+    validations:
+      required: true
+  - type: input
+    id: cli
+    attributes:
+      label: kotlingo version and OS
+      placeholder: 0.2.0 on Windows 11, JDK 17
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 7, Android 15
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output or stack trace
+      render: text

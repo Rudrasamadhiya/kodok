@@ -1,4 +1,4 @@
-package dev.kotlingo.shell.net
+package dev.kotlingo.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

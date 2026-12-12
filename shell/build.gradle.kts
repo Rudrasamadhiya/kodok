@@ -73,7 +73,6 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.zxing.core)
 
-    testImplementation(libs.junit)
 }
 
 /**

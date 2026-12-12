@@ -1,0 +1,35 @@
+# Tests and builds the Kotlin Go app and the kotlingo CLI on every pull request and push to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Test
+        run: ./gradlew test --console=plain
+      - name: Build the app and the CLI
+        run: ./gradlew :shell:assembleDebug :devserver:installDist --console=plain
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kotlin-go-debug-apk
+          path: shell/build/outputs/apk/debug/*.apk
+          retention-days: 14

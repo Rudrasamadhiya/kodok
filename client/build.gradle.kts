@@ -26,4 +26,6 @@ dependencies {
     api(project(":protocol"))
     api(libs.okhttp)
     api(libs.coroutines.android)
+
+    testImplementation(libs.junit)
 }

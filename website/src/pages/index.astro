@@ -24,12 +24,12 @@ const features = [
   { kicker: 'Builds', title: 'Development, preview, production', text: 'kotlingo build makes a dev build of your app, a shareable APK, or the AAB for Google Play.', code: 'kotlingo build preview' },
   { kicker: 'AI agents', title: 'Your agent can see the app', text: 'kotlingo mcp lets Claude Code or Cursor read the screen as text, tap, type and read logs.', snapshot: ['[e144] button "Search"', '[e161] input "Message"', '[e167] button "Send"'] },
   { kicker: 'Private', title: 'No USB, no account, no cloud', text: 'Your code goes from your PC to your phone over your own Wi-Fi, and nowhere else.' },
-  { size: 'full', kicker: `SDK ${sdk.sdk}`, title: 'The libraries you already use', text: `Kotlin ${sdk.kotlin}, Compose BOM ${sdk.composeBom} and ${sdk.libraries.length} libraries built in. Plain Kotlin and Java libraries are sent to the phone.`, chips: sdk.libraries.map((l) => l.name) },
+  { size: 'full', kicker: `SDK ${sdk.sdk}`, title: 'The libraries you already use', text: `Kotlin ${sdk.kotlin}, Compose BOM ${sdk.composeBom} and ${sdk.libraries.length} libraries built in. Plain Kotlin and Java libraries are sent to the phone.`, link: { href: docs(`reference/sdk/${sdk.sdk}/`), text: `Every library in SDK ${sdk.sdk}` } },
 ];
 ---
 
 <StarlightPage
-  frontmatter={{ title: 'Kotlin Go', description: 'Run your native Android Compose app on your phone, live from your PC. Like Expo Go, for Kotlin.', template: 'splash' }}
+  frontmatter={{ title: 'Native Android at the speed of save', description: 'Run your native Android Compose app on your phone, live from your PC. Like Expo Go, for Kotlin.', template: 'splash' }}
   hasSidebar={false}
 >
   <div class="home">
@@ -88,18 +88,14 @@ const features = [
           <p>{f.text}</p>
           {f.code && <code class="mini-code">$ {f.code}</code>}
           {f.snapshot && <pre class="snapshot">{f.snapshot.join('\n')}</pre>}
-          {f.chips && <ul class="chips">{f.chips.map((c) => <li>{c}</li>)}</ul>}
+          {f.link && <a class="more" href={f.link.href}>{f.link.text} →</a>}
         </article>
       ))}
     </section>
 
     <section class="marquee" aria-label={`Libraries in SDK ${sdk.sdk}`}>
       <div class="track">
-        {[0, 1].map((copy) => (
-          <ul aria-hidden={copy === 1 ? 'true' : undefined}>
-            {sdk.libraries.map((l) => <li>{l.name} <small>{l.version}</small></li>)}
-          </ul>
-        ))}
+        <ul>{sdk.libraries.map((l) => <li>{l.name} <small>{l.version}</small></li>)}</ul>
       </div>
     </section>
 
@@ -128,6 +124,16 @@ const features = [
   enter('[data-hero]', 28);
   animate('.scene .chip', reducedMotion() ? { opacity: [0, 1] } : { opacity: [0, 1], scale: [0.8, 1] }, { duration: 0.6, delay: stagger(0.15, { startDelay: 0.8 }) });
   reveal();
+
+  // The library strip loops by scrolling two copies; the copy is added here, so the page itself
+  // lists each library once.
+  const track = document.querySelector<HTMLElement>('.marquee .track');
+  if (track && !reducedMotion()) {
+    const copy = track.firstElementChild!.cloneNode(true) as HTMLElement;
+    copy.setAttribute('aria-hidden', 'true');
+    track.append(copy);
+    track.classList.add('looping');
+  }
 
   // Copy the install command.
   document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
@@ -251,12 +257,15 @@ const features = [
   .card > p:not(.kicker) { color: var(--sl-color-gray-3); line-height: 1.6; margin-bottom: 0; }
   .mini-code, .snapshot { display: block; margin-top: 1.1rem; padding: 0.7rem 0.9rem; border-radius: 10px; font: 500 0.8rem/1.6 var(--sl-font-mono); background: #0d0e14; color: #c3e88d; border: 1px solid #23252f; white-space: pre; }
   .snapshot { color: #c9cbe0; }
-  .chips { list-style: none; padding: 0; margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .chips li { margin: 0; padding: 0.3rem 0.7rem; border-radius: 999px; font-size: 0.8rem; border: 1px solid var(--sl-color-hairline); color: var(--sl-color-gray-2); background: var(--sl-color-bg); }
+  .more { display: inline-block; margin-top: 1rem; font-weight: 600; color: var(--sl-color-text-accent); text-decoration: none; }
+  .more:hover { text-decoration: underline; }
 
   /* Marquee */
   .marquee { margin: 4rem calc(50% - 50vw) 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-  .track { display: flex; width: max-content; animation: slide 40s linear infinite; }
+  .track { display: flex; width: max-content; }
+  .track.looping { animation: slide 40s linear infinite; }
+  .track:not(.looping) { width: auto; }
+  .track:not(.looping) ul { flex-wrap: wrap; justify-content: center; row-gap: 0.8rem; }
   .marquee:hover .track { animation-play-state: paused; }
   .track ul { list-style: none; display: flex; gap: 2.5rem; padding: 0 1.25rem; margin: 0; }
   .track li { margin: 0; white-space: nowrap; font-weight: 600; font-size: 1.05rem; color: var(--sl-color-gray-3); }
@@ -270,7 +279,6 @@ const features = [
   .final .ctas { justify-content: center; margin: 0; }
 
   @media (prefers-reduced-motion: reduce) {
-    .track { animation: none; flex-wrap: wrap; }
     .editor :global(.caret) { animation: none; }
   }
   @media (max-width: 56rem) {
