@@ -24,6 +24,9 @@ file and both passwords in a password manager, with a backup.
    | `RELEASE_KEY_ALIAS` | `kotlin-go` |
    | `RELEASE_KEY_PASSWORD` | The key password |
 
+On Windows, `scripts\set-release-secrets.ps1` does both steps: it asks for the password once, makes the
+keystore in your home folder if there is none and sets the four secrets with `gh`.
+
 The release build of `shell` is unsigned; the workflow signs it with `apksigner`. A tag build fails
 rather than ship an unsigned app when these secrets are missing.
 
