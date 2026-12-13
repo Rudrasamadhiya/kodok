@@ -33,6 +33,9 @@ kotlingo start
 3. Open the Kotlin Go app on the phone and tap your project under **On this network**, or scan the QR code
    in the terminal. The phone and the computer only need to be on the same Wi-Fi.
 
+Not sure the project runs in Kotlin Go? `kotlingo doctor` checks it without building, like `expo doctor`,
+and says what is in the way and how to fix it.
+
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-05-cli.svg"><img src="brand/readme/light/kotlin-go-05-cli.svg" width="34" align="absmiddle" alt=""></picture> The CLI
 
 The installers bring their own Java and put `kotlingo` on your `PATH`: no JDK, Android Studio or

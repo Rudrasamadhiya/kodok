@@ -2,6 +2,7 @@ package dev.kotlingo.devserver.release
 
 import dev.kotlingo.devserver.Console
 import dev.kotlingo.devserver.discovery.GradleProject
+import dev.kotlingo.devserver.project.kotlingoFolder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -12,6 +13,8 @@ import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.streams.asSequence
+import dev.kotlingo.devserver.discovery.GradleSteps
+import kotlin.time.TimeSource
 
 /** `kotlingo build <profile>`: the project's own Gradle build makes the app, which lands in .kotlingo/dist. */
 class AppBuild(private val gradle: GradleProject, private val devClientFolder: Path) {
@@ -19,6 +22,7 @@ class AppBuild(private val gradle: GradleProject, private val devClientFolder: P
     /** The built file, copied to the project's dist folder; null when the build failed. */
     fun run(profile: BuildProfile): Path? {
         Console.info("Building the ${profile.id} ${profile.extension.uppercase()}: ${profile.description}")
+        val start = TimeSource.Monotonic.markNow()
         val properties = if (profile == BuildProfile.Development) mapOf("kotlingo.devClientDir" to devClientFolder.toString()) else emptyMap()
         val built = gradle.build(profile.id, properties) ?: run {
             Console.error("The ${profile.id} build failed; Gradle's reason is above.")
@@ -29,10 +33,11 @@ class AppBuild(private val gradle: GradleProject, private val devClientFolder: P
             Console.error("Gradle finished, but there is no .${profile.extension} in ${built.outputs}")
             return null
         }
-        val dist = gradle.root.resolve(".kotlingo/dist").createDirectories()
+        val dist = kotlingoFolder(gradle.root).resolve("dist").createDirectories()
         val name = "${built.applicationId.ifEmpty { gradle.root.name }}-${profile.id}.${profile.extension}"
         val copy = Files.copy(artifact, dist.resolve(name), StandardCopyOption.REPLACE_EXISTING)
-        Console.success("Built ${copy.name} (${copy.fileSize() / 1024 / 1024} MB): $copy")
+        val time = GradleSteps.minutes(start.elapsedNow().inWholeSeconds)
+        Console.success("Built ${copy.name} (${copy.fileSize() / 1024 / 1024} MB) in $time: $copy")
         return copy
     }
 

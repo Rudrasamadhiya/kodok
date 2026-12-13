@@ -8,6 +8,7 @@ import dev.kotlingo.devserver.build.ResourceCompiler
 import dev.kotlingo.devserver.discovery.AndroidSdk
 import dev.kotlingo.devserver.discovery.GradleApp
 import dev.kotlingo.devserver.discovery.GradleProject
+import dev.kotlingo.devserver.doctor.Doctor
 import dev.kotlingo.devserver.mcp.DevServerFinder
 import dev.kotlingo.devserver.release.AppBuild
 import dev.kotlingo.devserver.release.BuildProfile
@@ -38,6 +39,7 @@ private val USAGE = """
     |       kotlingo build <development|preview|production> [project folder] [--no-share]
     |       kotlingo mcp [--port <port>]
     |       kotlingo setup
+    |       kotlingo doctor [project folder]
     |       kotlingo --version
     |
     |  start  Serves an Android Compose app to the Kotlin Go app on your phone, and updates it on every save.
@@ -51,6 +53,8 @@ private val USAGE = """
     |           production   the release App Bundle (AAB) for Google Play
     |  mcp    An MCP server on stdio for AI agents (Claude Code, Cursor, Antigravity): they see and drive
     |         the app running in Kotlin Go. It talks to the `kotlingo start` of the folder it runs in.
+    |  doctor Checks the computer and the project without building it: what is in the way of running it in
+    |         the Kotlin Go app or as a development build, and how to fix it, like expo doctor.
     |  setup  Installs the Android SDK parts Kotlin Go needs; start and build run it by themselves the first
     |         time. With no SDK on this computer, one is installed into ~/.kotlingo/android-sdk.
 """.trimMargin()
@@ -62,7 +66,7 @@ fun main(args: Array<String>) {
         return
     }
     if (args.first() in setOf("version", "--version", "-v")) {
-        println("kotlingo ${Options::class.java.`package`?.implementationVersion ?: "(development build)"}")
+        println("kotlingo ${kotlingoVersion() ?: "(development build)"}")
         return
     }
     val options = try {
@@ -77,6 +81,7 @@ fun main(args: Array<String>) {
             Command.Start -> start(folder, choosePort(options.port), options)
             Command.Build -> build(folder, options.profile!!, options.share, options.port)
             Command.Setup -> setup(folder, explicit = true)
+            Command.Doctor -> if (!Doctor(folder, runtimeFile(), kotlingoVersion()).run()) exitProcess(1)
         }
     } catch (e: IllegalArgumentException) {
         fail(e.message ?: "Invalid project")
@@ -203,7 +208,7 @@ private fun isFree(port: Int): Boolean =
         false
     }
 
-private enum class Command { Start, Build, Mcp, Setup }
+private enum class Command { Start, Build, Mcp, Setup, Doctor }
 
 private data class Options(
     val command: Command,
@@ -291,6 +296,9 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
         },
     )
 }
+
+/** The released version, like 0.2.1; null when run from source. */
+private fun kotlingoVersion(): String? = Options::class.java.`package`?.implementationVersion
 
 /** The installed dev server's folder: `bin`, `lib`, `plugins` and runtime.json are in it. */
 internal fun installFolder(): Path =

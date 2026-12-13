@@ -59,6 +59,7 @@ import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.system.exitProcess
 
 /**
  * Watches the project, rebuilds on every save and serves the result:
@@ -138,6 +139,25 @@ class DevServer(
         }.start(wait = true)
     }
 
+    /** Whether a build has worked since the server started: after that, a failed one is the developer's to fix. */
+    private var built = false
+
+    /**
+     * Ends `kotlingo start` when its first build fails in an app whose Gradle plugins write code (Hilt):
+     * saving cannot fix that, so waiting for saves would only look like it might.
+     */
+    private fun stopForDevelopmentBuild(): Nothing {
+        val plugins = project.buildTimePlugins.joinToString(" and ")
+        Console.error("${project.name} cannot run in the Kotlin Go app: $plugins writes part of its code while Gradle builds it.")
+        Console.raw(
+            "\n  Run it as a development build instead: your app with Kotlin Go inside, still live on every save.\n" +
+                "    kotlingo build development     once; install the APK on the phone\n" +
+                "    kotlingo start --dev-client    then this, every time\n\n" +
+                "  kotlingo doctor lists everything else in the way.",
+        )
+        exitProcess(1)
+    }
+
     /** One build at a time; saves that land during a build are merged into the next one. */
     private suspend fun buildLoop() {
         while (true) {
@@ -151,6 +171,7 @@ class DevServer(
             Console.progress(null)
             state.value = when (outcome) {
                 is BuildOutcome.Success -> {
+                    built = true
                     bundles.put(outcome.bundle)
                     // A slow build names its slowest step, so it is clear what to look at.
                     val slowest = listOf("resources" to outcome.resources, "compile" to outcome.compile, "dex" to outcome.dex)
@@ -168,6 +189,8 @@ class DevServer(
                     val log = project.workDir.resolve("last-build.log")
                     runCatching { log.writeText(report.full()) }
                     Console.error("Build failed · ${report.summary()} · full log in ${project.root.relativize(log)}")
+                    // The errors of code Hilt would have written say nothing worth reading.
+                    if (!built && project.buildTimePlugins.isNotEmpty()) stopForDevelopmentBuild()
                     Console.raw(report.details())
                     BuildState.Failed(outcome.errors)
                 }

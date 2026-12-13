@@ -24,6 +24,21 @@ def buildTimePlugins(Project project) {
     ].findAll { id, name -> project.plugins.hasPlugin(id) }.values() as List
 }
 
+/** The Kotlin Gradle plugin's version, like 2.3.21: what `kotlingo doctor` checks. Null when it cannot be read. */
+def kotlinVersion(Project project) {
+    def plugin = project.plugins.find { it.class.name.startsWith('org.jetbrains.kotlin') && it.respondsTo('getPluginVersion') }
+    try { plugin?.pluginVersion } catch (Throwable ignored) { null }
+}
+
+/** The API level the module compiles against, like 36. Null when it cannot be read. */
+def compileSdk(Project project) {
+    try {
+        def android = project.extensions.getByName('android')
+        def level = android.hasProperty('compileSdk') ? android.compileSdk : null
+        level != null ? level as Integer : (android.compileSdkVersion =~ /\d+/)[0] as Integer
+    } catch (Throwable ignored) { null }
+}
+
 /** Kotlin compiler plugins Kotlin Go brings its own copy of, by the Gradle plugin that applies them. */
 def kotlinPlugins(Project project) {
     def found = []
@@ -81,6 +96,8 @@ void kotlinGoModel(Project project, String kind) {
                     projectName     : project.rootProject.name,
                     namespace       : variant.namespace.get(),
                     minSdk          : variant.minSdk.apiLevel,
+                    compileSdk      : compileSdk(project),
+                    kotlinVersion   : kotlinVersion(project),
                     projectDir      : project.projectDir.absolutePath,
                     buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
                     sources         : sources.files.findAll { it.isDirectory() }*.absolutePath.sort(),

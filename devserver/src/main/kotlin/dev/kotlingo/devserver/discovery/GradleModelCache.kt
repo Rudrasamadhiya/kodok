@@ -1,20 +1,20 @@
 package dev.kotlingo.devserver.discovery
 
+import dev.kotlingo.devserver.project.kotlingoFolder
 import dev.kotlingo.protocol.sha256Hex
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.Path
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * What Gradle last said about a project, kept in `.kotlingo/gradle-model.json`. Asking Gradle takes
@@ -27,7 +27,7 @@ internal class GradleModelCache(private val root: Path, private val initScript: 
     @Serializable
     private class Entry(val key: String, val modules: List<ModuleModel>)
 
-    private val file = root.resolve(".kotlingo").resolve("gradle-model.json")
+    private val file = kotlingoFolder(root).resolve("gradle-model.json")
 
     fun read(): List<ModuleModel>? {
         if (!file.exists()) return null
@@ -36,7 +36,6 @@ internal class GradleModelCache(private val root: Path, private val initScript: 
     }
 
     fun write(modules: List<ModuleModel>) {
-        file.parent.createDirectories()
         file.writeText(json.encodeToString(Entry.serializer(), Entry(key(), modules)))
     }
 

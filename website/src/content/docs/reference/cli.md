@@ -8,6 +8,7 @@ kotlingo start [project folder] [--port <port>] [--dev-client] [--refresh] [--no
 kotlingo build <development|preview|production> [project folder] [--no-share]
 kotlingo mcp [--port <port>]
 kotlingo setup
+kotlingo doctor [project folder]
 ```
 
 Run `kotlingo` with no arguments to print this.
@@ -32,7 +33,11 @@ no code changes builds in well under a second. Run with `--refresh` after changi
 generates code from that is not a build file.
 
 **When a build fails**, the terminal shows the first 5 errors, grouped by cause with a one-line hint for
-each, and the whole list is saved in `.kotlingo/last-build.log`.
+each, and the whole list is saved in `.kotlingo/last-build.log`. When the first build fails in an app that
+uses Hilt, `kotlingo start` stops: saving cannot fix that, and it says how to run the app as a
+[development build](/kotlin-go/build/development/).
+
+`.kotlingo` holds only what Kotlin Go makes again by itself; a `.gitignore` inside it keeps it out of git.
 
 The dev server answers on HTTP:
 
@@ -54,6 +59,10 @@ Builds an installable app with the project's own Gradle, into `.kotlingo/dist`. 
 | `project folder` | Default: the current folder. |
 | `--no-share` | Preview only: do not share the APK on the Wi-Fi. |
 
+The terminal shows the build in five steps (Prepare, Resources, Compile, Dex, Package) on one live line,
+and each finished step with its time, instead of Gradle's list of tasks. Errors and Gradle's reason for a
+failure are printed in full.
+
 ## kotlingo mcp
 
 An [MCP](/kotlin-go/ai/overview/) server on stdio for AI agents. It talks to the `kotlingo start` serving
@@ -69,6 +78,20 @@ Checks that the Android SDK has what Kotlin Go builds with, and installs what is
 Google's Android SDK terms. With no SDK on the computer, it installs one into `~/.kotlingo/android-sdk`.
 `kotlingo start` and `kotlingo build` run it by themselves when something is missing.
 See [The Android SDK](/kotlin-go/get-started/install-cli/#the-android-sdk).
+
+## kotlingo doctor
+
+Checks the computer and the project without building anything, like `expo doctor`, and says what is in the
+way of running the app and how to fix it:
+
+- an older `kotlingo` than the newest release, and the Android SDK;
+- the app's Kotlin version, compileSdk and minSdk;
+- in the Kotlin Go app: Gradle plugins that write code (Hilt, Firebase), native code, Java files (generated
+  `BuildConfig` included), libraries with services or receivers, libraries newer than Kotlin Go's;
+- as a development build: Kotlin 2.1 or newer and compileSdk 34 or newer.
+
+It ends with how to run the app: `kotlingo start`, or a development build. It exits with 1 when a problem
+was found, so it can run in CI.
 
 ## kotlingo --version
 

@@ -54,6 +54,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 kotlinPlugins = modules.flatMap { it.kotlinPlugins }.distinct(),
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
                 generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate),
+                buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(
                     // Libraries only needed at run time still matter: their classes can be supertypes of the app's.
                     compileJars = app.libraries.flatMap { it.compileJars.ifEmpty { it.jars } }.distinct().map(::Path),
