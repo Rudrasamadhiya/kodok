@@ -24,8 +24,12 @@ class LibraryPlan private constructor(
     /** Libraries the project wants newer than the Kotlin Go app has: `id` → the app's version. */
     val olderInShell: Map<String, String>,
 ) {
-    /** Jars the app's code compiles against beyond the shell's own. */
-    val compileJars: List<Path> get() = sent.flatMap { it.compileJars }.map(::Path)
+    /**
+     * Jars the app's code compiles against beyond the shell's own. A library only needed at run time
+     * (play-services-basement) has no compile jar, but its classes can be supertypes of ones the app
+     * uses (GeofencingRequest), so its runtime jar stands in.
+     */
+    val compileJars: List<Path> get() = sent.flatMap { it.compileJars.ifEmpty { it.jars } }.distinct().map(::Path)
 
     /** Jars dexed into the library parts. */
     val runtimeJars: List<Path> get() = sent.flatMap { it.jars }.map(::Path)
@@ -67,8 +71,8 @@ class LibraryPlan private constructor(
         private val EMPTY_ARTIFACTS = setOf("org.jetbrains.kotlin:kotlin-stdlib-jdk7", "org.jetbrains.kotlin:kotlin-stdlib-jdk8")
 
         fun of(app: ModuleModel, runtime: RuntimeManifest): LibraryPlan {
-            val shell = runtime.components.associate { it.substringBeforeLast(':') to it.substringAfterLast(':') }
-            val (builtIn, sent) = app.libraries.partition { it.key in shell }
+            val shell = runtime.components.associate { sameLibrary(it.substringBeforeLast(':')) to it.substringAfterLast(':') }
+            val (builtIn, sent) = app.libraries.partition { sameLibrary(it.key) in shell }
             val withComponents = mutableListOf<String>()
             val limits = buildMap {
                 app.buildTimePlugins.forEach { put(it, "changes the app's code while Gradle builds it; that code is missing in Kotlin Go") }
@@ -81,11 +85,18 @@ class LibraryPlan private constructor(
                 }
             }
             val older = builtIn.filterNot { it.key in EMPTY_ARTIFACTS }.mapNotNull { library ->
-                val shellVersion = shell.getValue(library.key)
+                val shellVersion = shell.getValue(sameLibrary(library.key))
                 library.id.takeIf { isNewer(library.version, shellVersion) }?.let { it to shellVersion }
             }.toMap()
             return LibraryPlan(builtIn, sent, limits, withComponents, older)
         }
+
+        /**
+         * One name for a library across its artifacts: Navigation 2.8 is `navigation-common`, 2.9 and
+         * later (Kotlin Multiplatform) `navigation-common-android`. Both are the same classes, and two
+         * copies cannot be dexed together.
+         */
+        internal fun sameLibrary(key: String): String = key.removeSuffix("-android").removeSuffix("-jvm")
 
         /** Whether version [a] is newer than [b], comparing numeric parts (1.10.0 > 1.9.2). */
         internal fun isNewer(a: String, b: String): Boolean {

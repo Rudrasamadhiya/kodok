@@ -28,7 +28,12 @@ private data class ProjectFile(
 )
 
 /** The project's entry function, split for code generation. */
-data class EntryFunction(val packageName: String, val functionName: String) {
+data class EntryFunction(
+    val packageName: String,
+    val functionName: String,
+    /** Name of a function next to it that creates the app's Application on a Context, when the app has one. */
+    val applicationFunction: String? = null,
+) {
     companion object {
         fun parse(qualifiedName: String): EntryFunction {
             val parts = qualifiedName.split('.')

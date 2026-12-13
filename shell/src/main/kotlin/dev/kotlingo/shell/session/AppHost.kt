@@ -6,6 +6,7 @@ import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.RememberObserver
@@ -25,6 +26,7 @@ fun AppHost(app: RunningApp) {
     // Keyed by the instance: a new build, or a reload of the same one, starts with fresh state.
     key(app) {
         val context = LocalContext.current
+        val shell = requireNotNull(LocalActivity.current).application
         val resources = app.resources
         // Loaded resources exist from Android 11 on; the version check says so to lint.
         if (resources is AppResources.Loaded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -32,8 +34,10 @@ fun AppHost(app: RunningApp) {
             // application's: libraries keep the application context (Media3, image loaders, WorkManager) and
             // read resources and assets through it. Two apps open at once share it, the newer one winning.
             remember(context.resources) { ResourcesAttachment(resources, context.resources) }
-            remember(context.applicationContext.resources) { ResourcesAttachment(resources, context.applicationContext.resources) }
+            remember(shell.resources) { ResourcesAttachment(resources, shell.resources) }
         }
+        // With its resources in place, which it may read as it starts. From then on it is the application context.
+        remember { app.startApplication(shell) }
         val locals = buildList {
             add(LocalViewModelStoreOwner provides app.viewModels)
             if (resources is AppResources.Combined) {

@@ -9,6 +9,7 @@ import groovy.json.JsonOutput
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.Attribute
+import org.gradle.api.file.FileCollection
 
 allprojects { project ->
     project.plugins.withId('com.android.application') { kotlinGoModel(project, 'application') }
@@ -76,6 +77,14 @@ void kotlinGoModel(Project project, String kind) {
         project.tasks.register('kotlingoModel') { task ->
             if (devClient) task.dependsOn("process${variantTitle}Resources")
             task.inputs.files(sources)
+            // What the module's own Kotlin and Java compiles take in: every code generator puts its output
+            // there, through the variant API (KSP 2) or the Kotlin source set (KSP 1, kapt, others). As
+            // inputs they make Gradle run each generator, whichever way it is wired in.
+            def compiled = project.files(['Kotlin', 'JavaWithJavac'].collect { language ->
+                def compile = project.tasks.findByName("compile${variantTitle}${language}")
+                compile == null ? [] : compile.hasProperty('sources') ? compile.sources : compile.hasProperty('source') ? compile.source : []
+            })
+            task.inputs.files(compiled)
             if (resources != null) task.inputs.files(resources)
             if (assets != null) task.inputs.files(assets)
             if (manifest != null) task.inputs.file(manifest)
@@ -100,7 +109,8 @@ void kotlinGoModel(Project project, String kind) {
                     kotlinVersion   : kotlinVersion(project),
                     projectDir      : project.projectDir.absolutePath,
                     buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
-                    sources         : sources.files.findAll { it.isDirectory() }*.absolutePath.sort(),
+                    sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath +
+                        generatedRoots(compiled, project.layout.buildDirectory.get().asFile)).unique().sort(),
                     // Lowest priority first, the order aapt2 overlays them in.
                     resources       : resources == null ? [] :
                         resources.get().reverse().collect { layer -> layer.collect { it.asFile.absolutePath }.findAll { new File(it).isDirectory() } }.findAll { !it.isEmpty() },
@@ -123,6 +133,21 @@ void kotlinGoModel(Project project, String kind) {
             }
         }
     }
+}
+
+/**
+ * The folders generated sources among [compiled] sit in, found from each file's package: a generator's
+ * output folder, wherever the generator writes it.
+ */
+def generatedRoots(FileCollection compiled, File buildDir) {
+    compiled.files.findAll { it.isFile() && it.path.startsWith(buildDir.path) && (it.name.endsWith('.kt') || it.name.endsWith('.java')) }
+        .collect { file ->
+            // Names can be quoted: package com.example.`data`.local
+            def match = file.text =~ /(?m)^\s*package\s+([\w.`]+)/
+            def folder = file.parentFile
+            (match.find() ? match.group(1).split('\\.').length : 0).times { folder = folder.parentFile }
+            folder.absolutePath
+        }.unique()
 }
 
 /**

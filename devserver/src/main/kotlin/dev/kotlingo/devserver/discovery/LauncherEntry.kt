@@ -15,7 +15,8 @@ import kotlin.io.path.walk
  * the activity's members (`intent`, `window`, `isTaskRoot`, ...) resolve as they did. The statements
  * `onCreate` runs before `setContent` run first, `by viewModels()` properties become `viewModel()`
  * calls, `registerForActivityResult(...)` properties are registered with the activity's registry,
- * and the app's own Application class, if it has one, is created on top of Kotlin Go's.
+ * and the app's own Application class, if it has one, is created by [APPLICATION_FUNCTION], which the
+ * shell calls before the first screen, as Android would.
  */
 class LauncherEntry private constructor(
     /** Package of the launcher activity: the generated function lives next to it. */
@@ -26,6 +27,9 @@ class LauncherEntry private constructor(
     /** The app's own Application subclass, fully qualified, when its source is in the project. */
     private val applicationClass: String?,
 ) {
+    /** The generated function that creates the app's Application, when it has one. */
+    val applicationFunction: String? get() = APPLICATION_FUNCTION.takeIf { applicationClass != null }
+
     /** The generated source: a composable function holding the activity's setContent block. */
     fun generate(): String {
         val text = source.readText()
@@ -65,7 +69,7 @@ class LauncherEntry private constructor(
             appendLine("    with(activity) {")
             if (applicationClass != null) {
                 // Shadows the activity's own `application`, which is Kotlin Go's.
-                appendLine("        val application: android.app.Application by lazy { kotlinGoApplication(activity) }")
+                appendLine("        val application: android.app.Application by lazy { $APPLICATION_FUNCTION(activity.applicationContext) }")
             }
             viewModels.forEach { appendLine("        $it") }
             resultLaunchers.forEach { appendLine("        ${it.forActivity()}") }
@@ -81,14 +85,20 @@ class LauncherEntry private constructor(
                 appendLine()
                 appendLine("private var kotlinGoApplication: $applicationClass? = null")
                 appendLine()
-                appendLine("/** The app's Application, created once per load on top of Kotlin Go's, as Android would before any activity. */")
-                appendLine("private fun kotlinGoApplication(activity: android.app.Activity): $applicationClass =")
-                appendLine("    kotlinGoApplication ?: $applicationClass().also { app ->")
+                appendLine("/**")
+                appendLine(" * The app's Application, created once per load on [base] and started, as Android would before any activity.")
+                appendLine(" * In a development build Android already made it. Its own application context is itself, as on a device.")
+                appendLine(" */")
+                appendLine("internal fun $APPLICATION_FUNCTION(base: android.content.Context): $applicationClass =")
+                appendLine("    kotlinGoApplication ?: base.applicationContext as? $applicationClass ?: $applicationClass().also { app ->")
+                appendLine("        kotlinGoApplication = app")
+                appendLine("        val context = object : android.content.ContextWrapper(base) {")
+                appendLine("            override fun getApplicationContext(): android.content.Context = app")
+                appendLine("        }")
                 appendLine("        android.content.ContextWrapper::class.java.getDeclaredMethod(\"attachBaseContext\", android.content.Context::class.java)")
                 appendLine("            .apply { isAccessible = true }")
-                appendLine("            .invoke(app, activity.applicationContext)")
+                appendLine("            .invoke(app, context)")
                 appendLine("        app.onCreate()")
-                appendLine("        kotlinGoApplication = app")
                 appendLine("    }")
             }
         }
@@ -96,6 +106,7 @@ class LauncherEntry private constructor(
 
     companion object {
         const val FUNCTION_NAME = "KotlinGoLauncherContent"
+        const val APPLICATION_FUNCTION = "kotlinGoCreateApplication"
         const val FILE_NAME = "KotlinGoLauncher.kt"
 
         private val SUPER_ON_CREATE = Regex("""\bsuper\.onCreate\([^()]*\)\s*;?""")

@@ -1,5 +1,6 @@
 package dev.kotlingo.shell.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -7,7 +8,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.ThemeMode
@@ -64,7 +64,8 @@ private val Dark = darkColorScheme(
 /** The shell's own look, following the theme chosen in Profile. Never wraps the loaded app, which brings its own. */
 @Composable
 fun ShellTheme(content: @Composable () -> Unit) {
-    val app = LocalContext.current.applicationContext as KotlinGoApplication
+    // The activity's application: inside a loaded app the application context is the app's own.
+    val app = requireNotNull(LocalActivity.current).application as KotlinGoApplication
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val dark = when (settings.theme) {
         ThemeMode.System -> isSystemInDarkTheme()

@@ -12,6 +12,7 @@ import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -39,6 +40,13 @@ class BuildPartsTest {
         assertTrue("package dev.kotlingo.generated" in source)
         assertTrue("class Entry : dev.kotlingo.api.KotlinGoEntry" in source)
         assertTrue("com.example.hello.App()" in source)
+    }
+
+    @Test
+    fun adapterStartsTheAppsApplicationOnlyWhenItHasOne() {
+        assertFalse("createApplication" in entryAdapterSource(EntryFunction("com.example.hello", "App")))
+        val source = entryAdapterSource(EntryFunction("com.example.hello", "App", "kotlinGoCreateApplication"))
+        assertTrue("com.example.hello.kotlinGoCreateApplication(base)" in source)
     }
 
     @Test

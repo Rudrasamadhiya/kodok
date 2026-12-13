@@ -46,7 +46,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
             val project = Project(
                 root = root,
                 name = AppLabel.of(Path(app.manifest!!), app.resourceFolders) ?: app.projectName,
-                entry = EntryFunction(launcher.packageName, LauncherEntry.FUNCTION_NAME),
+                entry = EntryFunction(launcher.packageName, LauncherEntry.FUNCTION_NAME, launcher.applicationFunction),
                 sourceRoots = sourceRoots,
                 // A development build carries the app's resources and libraries itself.
                 resources = resourceRoots.takeIf { it.isNotEmpty() && !devClient }
@@ -54,9 +54,10 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 libraries = if (devClient) ProjectLibraries.NONE else ProjectLibraries(libraries.compileJars, libraries.runtimeJars),
                 kotlinPlugins = modules.flatMap { it.kotlinPlugins }.distinct(),
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
-                // A development build carries its own BuildConfig.
+                // A development build carries its own BuildConfig and library versions.
                 generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) + if (devClient) emptyMap() else
-                    BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } },
+                    BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } } +
+                    (LibraryCompat.FILE_NAME to LibraryCompat::source),
                 buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(
                     // Libraries only needed at run time still matter: their classes can be supertypes of the app's.

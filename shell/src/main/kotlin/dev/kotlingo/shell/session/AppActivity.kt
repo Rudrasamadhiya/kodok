@@ -50,6 +50,9 @@ class AppActivity : ComponentActivity() {
 
     /** On Android 8.1 to 10: the shell's and the loaded app's resources together, given out as this activity's. */
     private var combinedResources: Resources? = null
+
+    /** The app on screen, whose own Application this activity gives out as the application context. */
+    private var shown: RunningApp? = null
     private lateinit var shake: ShakeDetector
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +75,8 @@ class AppActivity : ComponentActivity() {
 
         setContent {
             val session by viewModel.session.collectAsStateWithLifecycle()
+            // Before the app's content composes and asks for it.
+            shown = session.app
             SessionScreen(
                 session = session,
                 onOpenMenu = { menuOpen = true },
@@ -128,6 +133,9 @@ class AppActivity : ComponentActivity() {
     override fun getResources(): Resources = combinedResources ?: super.getResources()
 
     override fun getAssets(): AssetManager = combinedResources?.assets ?: super.getAssets()
+
+    // The app's code and its libraries reach the app's Application through here, as on a device.
+    override fun getApplicationContext(): Context = shown?.application ?: super.getApplicationContext()
 
     /** The name Recents shows for this task. */
     private fun setTaskLabel(label: String) {

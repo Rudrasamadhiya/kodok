@@ -212,6 +212,9 @@ internal fun entryAdapterSource(entry: EntryFunction): String {
         |    override fun Content() {
         |        ${entry.packageName}.${entry.functionName}()
         |    }
-        |}
+        |${entry.applicationFunction?.let { function -> """
+        |    override fun createApplication(base: android.content.Context): android.app.Application =
+        |        ${entry.packageName}.$function(base)
+        |""" }.orEmpty()}}
         |""".trimMargin()
 }
