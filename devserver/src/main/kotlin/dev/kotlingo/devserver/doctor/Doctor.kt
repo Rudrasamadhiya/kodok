@@ -8,6 +8,7 @@ import dev.kotlingo.devserver.discovery.GradleProject
 import dev.kotlingo.devserver.discovery.ModuleModel
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.server.activeFirewall
 import dev.kotlingo.devserver.server.lanAddresses
 import dev.kotlingo.protocol.DEFAULT_PORT
 import dev.kotlingo.protocol.PORT_SEARCH
@@ -125,6 +126,9 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
             add(Verdict.Warning, "No Wi-Fi or Ethernet address: the phone can only connect over USB", "Join the phone's Wi-Fi network, or plug the phone in")
         } else {
             add(Verdict.Ok, "The phone reaches this computer at ${address.ip} (${address.adapter}), on the same Wi-Fi")
+            activeFirewall(DEFAULT_PORT until DEFAULT_PORT + PORT_SEARCH)?.let {
+                add(Verdict.Warning, "${it.name} is on: it turns the phone away over Wi-Fi (USB still works)", it.allow)
+            }
         }
         val free = runCatching { ServerSocket(DEFAULT_PORT).close() }.isSuccess
         if (free) add(Verdict.Ok, "Port $DEFAULT_PORT is free for kotlingo start")
