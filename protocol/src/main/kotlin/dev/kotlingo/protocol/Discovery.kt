@@ -22,6 +22,23 @@ const val INFO_PATH = "/info"
 /** HTTP endpoint serving the project's launcher icon as PNG or WebP; 404 when it has none Kotlin Go can show. */
 const val ICON_PATH = "/icon"
 
+/** HTTP endpoint for the app's development build: GET says how it is going, POST starts making it. */
+const val DEV_BUILD_PATH = "/development-build"
+
+/** The development build's APK, once [DevBuildStatus.State.Ready]. */
+const val DEV_BUILD_APK_PATH = "/development-build.apk"
+
+@Serializable
+data class DevBuildStatus(
+    val state: State,
+    /** The APK's size once ready. */
+    val bytes: Long = 0,
+    /** Why it failed, or why it cannot be made for this project. */
+    val message: String? = null,
+) {
+    enum class State { None, Building, Ready, Failed, Unavailable }
+}
+
 @Serializable
 data class ProjectInfo(
     val name: String,

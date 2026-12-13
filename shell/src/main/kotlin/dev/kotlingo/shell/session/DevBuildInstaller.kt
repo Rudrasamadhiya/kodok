@@ -1,0 +1,114 @@
+package dev.kotlingo.shell.session
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.os.Build
+import androidx.core.content.ContextCompat
+import dev.kotlingo.client.ServerAddress
+import dev.kotlingo.protocol.DevBuildStatus
+import dev.kotlingo.protocol.ProtocolJson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.resume
+
+/**
+ * Asks the dev server on the PC for the app's development build and installs it on this phone.
+ * Android shows its own install prompt, and the first time asks to allow installs from Kotlin Go.
+ */
+class DevBuildInstaller(private val context: Context, private val http: OkHttpClient, private val server: ServerAddress) {
+
+    suspend fun status(): DevBuildStatus = call(Request.Builder().url(server.devBuildUrl).build())
+
+    /** Starts the build on the PC; it goes on without the phone. */
+    suspend fun start(): DevBuildStatus = call(Request.Builder().url(server.devBuildUrl).post(ByteArray(0).toRequestBody()).build())
+
+    /** Downloads the APK, telling [progress] the share done from 0 to 1. */
+    suspend fun download(progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "development-build.apk")
+        http.newCall(Request.Builder().url(server.devBuildApkUrl).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("The dev server has no development build to send (HTTP ${response.code})")
+            val body = response.body ?: throw IOException("The dev server sent no development build")
+            val total = body.contentLength().takeIf { it > 0 }
+            body.byteStream().use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        if (total != null) progress(done.toFloat() / total)
+                    }
+                }
+            }
+        }
+        file
+    }
+
+    /** Installs [apk], after Android's prompt. */
+    suspend fun install(apk: File): Result = withContext(Dispatchers.IO) {
+        val installer = context.packageManager.packageInstaller
+        val sessionId = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        installer.openSession(sessionId).use { session ->
+            session.openWrite("app.apk", 0, apk.length()).use { output ->
+                apk.inputStream().use { it.copyTo(output) }
+                session.fsync(output)
+            }
+            withContext(Dispatchers.Main) { commit(session) }
+        }
+    }
+
+    sealed interface Result {
+        data class Installed(val packageName: String?) : Result
+        data class NotInstalled(val reason: String) : Result
+    }
+
+    /** Commits [session] and waits for the outcome, showing Android's prompt when it asks for one. */
+    private suspend fun commit(session: PackageInstaller.Session): Result = suspendCancellableCoroutine { done ->
+        val action = "${context.packageName}.DEVELOPMENT_BUILD_INSTALLED"
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(received: Context, intent: Intent) {
+                when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        @Suppress("DEPRECATION") // getParcelableExtra(String, Class) is Android 13 and later only.
+                        val prompt = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                        context.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    else -> {
+                        context.unregisterReceiver(this)
+                        val result = if (status == PackageInstaller.STATUS_SUCCESS) {
+                            Result.Installed(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME))
+                        } else {
+                            Result.NotInstalled(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android did not install it")
+                        }
+                        if (done.isActive) done.resume(result)
+                    }
+                }
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Mutable: the installer adds the outcome to it.
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val callback = PendingIntent.getBroadcast(context, 0, Intent(action).setPackage(context.packageName), flags or PendingIntent.FLAG_UPDATE_CURRENT)
+        session.commit(callback.intentSender)
+        done.invokeOnCancellation { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    private suspend fun call(request: Request): DevBuildStatus = withContext(Dispatchers.IO) {
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("The dev server answered HTTP ${response.code}")
+            ProtocolJson.decodeFromString(DevBuildStatus.serializer(), response.body?.string().orEmpty())
+        }
+    }
+}

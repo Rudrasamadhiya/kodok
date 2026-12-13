@@ -162,7 +162,9 @@ private fun start(folder: Path, port: Int, options: Options) {
         KotlinCompiler(),
         Dexer(),
     )
-    DevServer(project, runtime, pipeline, port).run()
+    // A Gradle project running in the Kotlin Go app can be turned into a development build from the phone.
+    val devBuilds = installFolder().resolve("devclient").takeIf { !devClient && !folder.resolve(Project.FILE_NAME).exists() }
+    DevServer(project, runtime, pipeline, port, devBuilds).run()
 }
 
 /** The manifest of what the Kotlin Go app carries: Gradle's run task names one, an installed dev server has its own. */

@@ -1,6 +1,8 @@
 package dev.kotlingo.client
 
 import dev.kotlingo.protocol.DEFAULT_PORT
+import dev.kotlingo.protocol.DEV_BUILD_APK_PATH
+import dev.kotlingo.protocol.DEV_BUILD_PATH
 import dev.kotlingo.protocol.ICON_PATH
 import dev.kotlingo.protocol.INFO_PATH
 import dev.kotlingo.protocol.URL_SCHEME
@@ -22,6 +24,8 @@ class ServerAddress private constructor(private val base: HttpUrl) {
 
     val infoUrl: HttpUrl get() = base.resolve(INFO_PATH)!!
     val iconUrl: HttpUrl get() = base.resolve(ICON_PATH)!!
+    val devBuildUrl: HttpUrl get() = base.resolve(DEV_BUILD_PATH)!!
+    val devBuildApkUrl: HttpUrl get() = base.resolve(DEV_BUILD_APK_PATH)!!
 
     /** The link the dev server prints and puts in its QR code. */
     val link: String get() = projectUrl(base.host, base.port)

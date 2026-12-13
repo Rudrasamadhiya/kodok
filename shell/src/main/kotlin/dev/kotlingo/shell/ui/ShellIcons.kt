@@ -43,8 +43,42 @@ object ShellIcons {
         "M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9c0,-0.46 -0.04,-0.92 -0.1,-1.36 -0.98,1.37 -2.58,2.26 -4.4,2.26 -2.98,0 -5.4,-2.42 -5.4,-5.4 0,-1.81 0.89,-3.42 2.26,-4.4 -0.44,-0.06 -0.9,-0.1 -1.36,-0.1z",
     )
 
+    val Reload = icon(RELOAD)
+    val Home = icon("M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
+    val Copy = icon(
+        "M16,1H4c-1.1,0 -2,0.9 -2,2v14h2V3h12V1zM19,5H8c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7c0,-1.1 " +
+            "-0.9,-2 -2,-2zM19,21H8V7h11v14z",
+    )
+    val More = icon(
+        "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zm12,0c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zm-6,0c-1.1,0 " +
+            "-2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+    )
+
+    /** The floating Tools button itself, small: an upright pill, reload above, three dots below. */
+    val ToolsButton: ImageVector = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(addPathNodes("M12,2.75a4.25,4.25 0 0,1 4.25,4.25v10a4.25,4.25 0 0,1 -8.5,0v-10a4.25,4.25 0 0,1 4.25,-4.25z"), stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f)
+        .addGroup(scaleX = RELOAD_SCALE, scaleY = RELOAD_SCALE, translationX = 12f - 12f * RELOAD_SCALE, translationY = 8.6f - 12f * RELOAD_SCALE)
+        .addPath(addPathNodes(RELOAD), fill = SolidColor(Color.Black))
+        .clearGroup()
+        .addPath(
+            addPathNodes("M9.9,15.6m-0.85,0a0.85,0.85 0 1,0 1.7,0a0.85,0.85 0 1,0 -1.7,0M12,15.6m-0.85,0a0.85,0.85 0 1,0 1.7,0a0.85,0.85 0 1,0 -1.7,0M14.1,15.6m-0.85,0a0.85,0.85 0 1,0 1.7,0a0.85,0.85 0 1,0 -1.7,0"),
+            fill = SolidColor(Color.Black),
+        )
+        .build()
+    val Install = icon("M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
+    val Shake = icon(
+        "M0,15h2V9H0v6zm3,2h2V7H3v10zm19,-8v6h2V9h-2zm-3,8h2V7h-2v10zM16.5,3h-9C6.67,3 6,3.67 6,4.5v15c0,0.83 0.67,1.5 1.5,1.5h9c0.83,0 " +
+            "1.5,-0.67 1.5,-1.5v-15c0,-0.83 -0.67,-1.5 -1.5,-1.5zM16,19H8V5h8v14z",
+    )
+
+    private const val RELOAD_SCALE = 0.4f
+
     private fun icon(path: String): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .addPath(addPathNodes(path), fill = SolidColor(Color.Black))
             .build()
 }
+
+private const val RELOAD =
+    "M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 " +
+        "-3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"

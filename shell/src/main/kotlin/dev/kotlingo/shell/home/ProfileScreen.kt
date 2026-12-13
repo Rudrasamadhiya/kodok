@@ -3,6 +3,7 @@ package dev.kotlingo.shell.home
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.Settings
 import dev.kotlingo.shell.ThemeMode
-import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.ui.SectionTitle
 import dev.kotlingo.shell.ui.ShellIcons
 
@@ -216,7 +217,7 @@ private fun Toggle(title: String, description: String, checked: Boolean, onChang
 @Composable
 private fun AboutCard(sdk: Int) {
     val context = LocalContext.current
-    val app = context.applicationContext as KotlinGoApplication
+    val app = requireNotNull(LocalActivity.current).application as KotlinGoApplication
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

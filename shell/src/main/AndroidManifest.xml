@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Scanning the QR code kotlingo start prints. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Installs an app's development build, made on the PC, when the developer taps Install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- The dev server is plain HTTP on the local network. -->

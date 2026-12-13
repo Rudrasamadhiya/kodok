@@ -5,22 +5,27 @@ import dev.kotlingo.devserver.build.BuildOutcome
 import dev.kotlingo.devserver.build.BuildPipeline
 import dev.kotlingo.devserver.build.Bundle
 import dev.kotlingo.devserver.build.ErrorReport
-import dev.kotlingo.devserver.shortTime
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.doctor.Doctor
+import dev.kotlingo.devserver.release.DevelopmentBuild
+import dev.kotlingo.devserver.shortTime
 import dev.kotlingo.devserver.watch.SourceWatcher
 import dev.kotlingo.protocol.AGENT_PATH
 import dev.kotlingo.protocol.AgentCommand
 import dev.kotlingo.protocol.AgentResult
 import dev.kotlingo.protocol.BundlePart
 import dev.kotlingo.protocol.ClientMessage
+import dev.kotlingo.protocol.DEV_BUILD_APK_PATH
+import dev.kotlingo.protocol.DEV_BUILD_PATH
 import dev.kotlingo.protocol.DEV_CLIENT_RUNTIME_PREFIX
+import dev.kotlingo.protocol.DevBuildStatus
 import dev.kotlingo.protocol.Diagnostic
 import dev.kotlingo.protocol.ICON_PATH
 import dev.kotlingo.protocol.INFO_PATH
 import dev.kotlingo.protocol.KOTLINGO_SDK
-import dev.kotlingo.protocol.ProjectInfo
 import dev.kotlingo.protocol.PROTOCOL_VERSION
+import dev.kotlingo.protocol.ProjectInfo
 import dev.kotlingo.protocol.ProtocolJson
 import dev.kotlingo.protocol.SOCKET_PATH
 import dev.kotlingo.protocol.ServerMessage
@@ -32,9 +37,10 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
-import io.ktor.server.response.respond
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -46,6 +52,17 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import kotlin.io.path.writeText
+import kotlin.system.exitProcess
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,16 +72,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
-import kotlin.io.path.writeText
-import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.channels.FileLock
-import java.nio.channels.OverlappingFileLockException
-import java.nio.file.StandardOpenOption
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import kotlin.system.exitProcess
 
 /**
  * Watches the project, rebuilds on every save and serves the result:
@@ -75,6 +82,8 @@ class DevServer(
     private val runtime: RuntimeManifest,
     private val pipeline: BuildPipeline,
     private val port: Int,
+    /** Where Kotlin Go's dev client is, for development builds the phone asks for; null when it can't have one. */
+    devClientFolder: Path?,
 ) {
     private sealed interface BuildState {
         val message: ServerMessage
@@ -103,6 +112,7 @@ class DevServer(
     private val buildRequests = Channel<Unit>(Channel.CONFLATED)
     private val agent = AgentRelay()
     private val icon by lazy { ProjectIcon.find(project) }
+    private val developmentBuild = devClientFolder?.let { DevelopmentBuild(project.root, it, scope, Doctor.devBuildBlocker(project.kotlinVersion)) }
 
     fun run() {
         holdProjectLock()
@@ -131,6 +141,21 @@ class DevServer(
                 get(ICON_PATH) {
                     val image = icon ?: return@get call.respond(HttpStatusCode.NotFound)
                     call.respondBytes(image.bytes, image.type)
+                }
+                get(DEV_BUILD_PATH) {
+                    val status = developmentBuild?.status()
+                        ?: DevBuildStatus(DevBuildStatus.State.Unavailable, message = "Development builds need a Gradle project")
+                    call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), status), ContentType.Application.Json)
+                }
+                post(DEV_BUILD_PATH) {
+                    val builds = developmentBuild ?: return@post call.respond(HttpStatusCode.NotFound)
+                    builds.start()
+                    call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), builds.status()), ContentType.Application.Json)
+                }
+                get(DEV_BUILD_APK_PATH) {
+                    val apk = developmentBuild?.apk() ?: return@get call.respond(HttpStatusCode.NotFound)
+                    Console.info("The phone is downloading ${apk.fileName}")
+                    call.respondFile(apk.toFile())
                 }
                 get(AGENT_PATH) { call.respondText(ProtocolJson.encodeToString(AgentServerStatus.serializer(), status()), ContentType.Application.Json) }
                 post(AGENT_PATH) {

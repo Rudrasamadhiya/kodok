@@ -244,6 +244,11 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
         private const val MIN_KOTLIN = "2.1"
         private const val MIN_COMPILE_SDK = 34
 
+        /** Why an app on Kotlin [kotlinVersion] can't be a development build; null when it can, or the version is unknown. */
+        internal fun devBuildBlocker(kotlinVersion: String?): String? =
+            kotlinVersion?.takeIf { newer(MIN_KOTLIN, it) }
+                ?.let { "A development build needs Kotlin $MIN_KOTLIN or newer; this app is on $it. Update the Kotlin Gradle plugin first." }
+
         /** Whether version [a] is newer than [b], comparing their numbers: 0.2.10 is newer than 0.2.9. */
         internal fun newer(a: String, b: String): Boolean {
             val left = a.split('.', '-').map { it.toIntOrNull() ?: 0 }

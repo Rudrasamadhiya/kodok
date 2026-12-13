@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -47,9 +48,12 @@ import kotlinx.coroutines.delay
 fun SessionScreen(
     session: Session,
     onOpenMenu: () -> Unit,
+    onReload: () -> Unit,
+    toolsButton: Boolean,
     onRetry: () -> Unit,
     onDismissProblem: () -> Unit,
     onClose: () -> Unit,
+    onDevelopmentBuild: () -> Unit,
 ) {
     // Registered before the app's content, so the app's own back handling takes precedence.
     BackHandler(onBack = onClose)
@@ -57,13 +61,17 @@ fun SessionScreen(
     Box(Modifier.fillMaxSize()) {
         val app = session.app
         if (app != null) {
-            // Each new build lands as a drop at the camera, and the wave carries it across the screen.
-            LiquidRipple(app.bundleId) { AppHost(app) }
+            // Each new build, and each reload, lands as a drop at the camera, and the wave carries it across the screen.
+            LiquidRipple(app) { AppHost(app, onDevelopmentBuild) }
         } else {
             ShellTheme { WaitingScreen(session, onRetry, onClose) }
         }
 
         ShellTheme {
+            if (app != null && toolsButton) {
+                // On the right edge, a little above the middle: clear of the app's top bar and its bottom navigation.
+                ToolsButton(onReload, onOpenMenu, Modifier.align(BiasAlignment(1f, -0.25f)).padding(end = 10.dp))
+            }
             if (app != null) {
                 StatusPill(session, onOpenMenu, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
             }
