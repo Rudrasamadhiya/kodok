@@ -18,8 +18,23 @@ function Get-Text([int[]]$points) { -join ($points | ForEach-Object { [char]::Co
 $e = [char]27
 $ok = Get-Text 0x2713; $bad = Get-Text 0x2717
 $width = try { [Console]::WindowWidth } catch { 0 }
+# Windows Terminal sets WT_SESSION, except when Windows opens it as the default terminal (Command Prompt or
+# PowerShell from the Start menu). Any Windows 10 or 11 console takes colour codes once asked, so that is
+# the test; such consoles get the quadrant art, which every font draws.
+function Enable-ColourCodes {
+  try {
+    Add-Type -Namespace KotlinGo -Name Console -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int which);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr handle, out uint mode);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr handle, uint mode);
+'@
+    $out = [KotlinGo.Console]::GetStdHandle(-11)
+    $mode = 0
+    [KotlinGo.Console]::GetConsoleMode($out, [ref]$mode) -and [KotlinGo.Console]::SetConsoleMode($out, $mode -bor 4)
+  } catch { $false }
+}
 $art = (-not [Console]::IsOutputRedirected) -and (-not $env:NO_COLOR) -and $width -ge 80 -and
-  ($env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or $env:TERM_PROGRAM -eq 'WezTerm')
+  ($env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or $env:TERM_PROGRAM -eq 'WezTerm' -or (Enable-ColourCodes))
 if ($art) {
   $bold = "$e[1m"; $dim = "$e[2m"; $italic = "$e[3m"; $violet = "$e[38;5;135m"
   $green = "$e[32m"; $red = "$e[31m"; $reset = "$e[0m"
@@ -222,7 +237,14 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $unpacked = Join-Path $work 'unpacked'
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
-    if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+    if (Test-Path $installDir) {
+      # Move the old copy aside in one step: if a file in it is in use (kotlingo running, or the .exe
+      # installer at work) the move fails and leaves it whole, where deleting could stop halfway.
+      $old = "$installDir.old-" + [guid]::NewGuid()
+      try { [IO.Directory]::Move($installDir, $old) }
+      catch { throw 'Kotlin Go is in use: a kotlingo command or its installer is running. Close it and run this again.' }
+      Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
+    }
     New-Item -ItemType Directory -Path (Split-Path $installDir) -Force | Out-Null
     Move-Item (Join-Path $unpacked 'kotlingo') $installDir
   } @($zip, $work, $installDir)

@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.compression)
     implementation(libs.coroutines.core)
+    implementation(libs.serialization.json)
     implementation(libs.jmdns)
     implementation(libs.zxing.core)
     runtimeOnly(libs.slf4j.nop)
@@ -34,6 +35,9 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+// kotlingo --version reads this.
+tasks.jar { manifest { attributes("Implementation-Version" to libs.versions.kotlingo.get()) } }
 
 application {
     mainClass.set("dev.kotlingo.devserver.MainKt")

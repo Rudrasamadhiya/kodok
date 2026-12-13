@@ -44,6 +44,15 @@ allprojects { project ->
             // dependencies (OkHttp, coroutines, serialization) come with it from Maven.
             def version = new File(devClientRepo, 'dev/kotlingo/devclient').listFiles().findAll { it.isDirectory() }*.name.sort().last()
             project.dependencies.add('debugImplementation', "dev.kotlingo:devclient:$version")
+            // The dev client loads new code with an API Android 7.0 added. Only this build is raised:
+            // the project's own builds keep its minSdk.
+            components.finalizeDsl { android ->
+                def minSdk = android.defaultConfig.minSdk
+                if (minSdk != null && minSdk < 24) {
+                    android.defaultConfig.minSdk = 24
+                    println "KOTLINGO_NOTE The development build runs on Android 7.0 and newer (the app's minSdk is $minSdk)."
+                }
+            }
         }
 
         def wanted = project.findProperty('kotlingo.variant')

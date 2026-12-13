@@ -38,6 +38,7 @@ private val USAGE = """
     |       kotlingo build <development|preview|production> [project folder] [--no-share]
     |       kotlingo mcp [--port <port>]
     |       kotlingo setup
+    |       kotlingo --version
     |
     |  start  Serves an Android Compose app to the Kotlin Go app on your phone, and updates it on every save.
     |         The project is read from its own Gradle build; nothing is installed on the phone.
@@ -58,6 +59,10 @@ fun main(args: Array<String>) {
     Console.useUnicode()
     if (args.isEmpty() || args.first() in setOf("help", "--help", "-h")) {
         println(USAGE)
+        return
+    }
+    if (args.first() in setOf("version", "--version", "-v")) {
+        println("kotlingo ${Options::class.java.`package`?.implementationVersion ?: "(development build)"}")
         return
     }
     val options = try {
@@ -162,9 +167,15 @@ private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean,
         is GradleProject.Result.Success -> result
     }
     Console.progress(null)
-    val app = GradleApp.of(gradle.root, description.modules, runtime, devClient)
+    val app = try {
+        GradleApp.of(gradle.root, folder, description.modules, runtime, devClient)
+    } catch (e: IllegalArgumentException) {
+        fail(e.message.orEmpty())
+    }
     val how = if (description.cached) "build files unchanged, Gradle not needed" else "with Gradle in ${shortTime(description.time)}"
-    Console.success("Read ${description.modules.size} modules ($how) · first screen from ${app.launcher.source.fileName}")
+    val others = description.modules.filter { it.isApplication && it.path != app.module }.map { it.path }
+    val which = if (others.isEmpty()) "" else " · runs ${app.module}, not ${others.joinToString()}"
+    Console.success("Read ${description.modules.size} modules ($how)$which · first screen from ${app.launcher.source.fileName}")
     if (devClient) Console.raw("  For the app's development build: its own libraries and resources are in the installed APK")
     else Console.raw("  ${app.libraries.summary()}")
     return app.project
