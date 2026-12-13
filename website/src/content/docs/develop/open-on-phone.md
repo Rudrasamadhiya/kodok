@@ -12,6 +12,10 @@ The phone and the computer must be on the **same Wi-Fi**.
 Kotlin Go's **Projects** tab lists every dev server it finds on your Wi-Fi, with the project's name, its
 app icon, and whether it is building or ready. Tap one to open it. Nothing to type.
 
+When a dev server starts while Kotlin Go is open, it comes to you: a glass card drops from the top, like
+AirDrop's, with the project's icon, its name and whether it is ready. Tap **Open**, or **Not now** to leave it
+in the list. Each dev server is offered once.
+
 Projects without an icon get a rocket from Kotlin Go's [icon series](/kotlin-go/more/brand/).
 
 ## Scan the QR code

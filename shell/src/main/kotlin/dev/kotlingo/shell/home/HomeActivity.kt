@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -19,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kotlingo.client.ServerAddress
@@ -48,7 +52,11 @@ class HomeActivity : ComponentActivity() {
                     QrScanner(onFound = { scanning = false; open(it) }, onClose = { scanning = false })
                     return@ShellTheme
                 }
+                val arrival = state.arrival.takeIf { tab == Tab.Projects }
+                // Behind the nearby sheet the home screen goes out of focus, like behind AirDrop's.
+                val focus by animateDpAsState(if (arrival != null) 18.dp else 0.dp, tween(320), label = "focus")
                 Scaffold(
+                    modifier = Modifier.blur(focus),
                     bottomBar = {
                         NavigationBar {
                             Tab.entries.forEach { entry ->
@@ -82,6 +90,8 @@ class HomeActivity : ComponentActivity() {
                         )
                     }
                 }
+                if (arrival != null) BackHandler { viewModel.putAway(arrival.server) }
+                NearbySheet(arrival, onOpen = { open(it.server) }, onDismiss = { viewModel.putAway(it.server) })
             }
         }
     }

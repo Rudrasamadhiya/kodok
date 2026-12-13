@@ -31,7 +31,12 @@ data class HomeState(
     val addressError: String? = null,
     /** Stack trace of a crash from the previous run, until dismissed. */
     val lastCrash: String? = null,
+    /** Links of the nearby servers already offered (opened or put away), so each is offered once. */
+    val offered: Set<String> = emptySet(),
 ) {
+    /** A dev server that appeared on this Wi-Fi and was not offered yet: shown in the nearby sheet. */
+    val arrival: FoundServer? get() = nearby.firstOrNull { it.server.link !in offered }
+
     val sdk: Int get() = KOTLINGO_SDK
 }
 
@@ -62,8 +67,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return server
     }
 
-    /** Records that [server] is being opened, so it leads the recent list. */
-    fun opened(server: ServerAddress) = app.projects.opened(server)
+    /** Records that [server] is being opened, so it leads the recent list and is not offered again. */
+    fun opened(server: ServerAddress) {
+        app.projects.opened(server)
+        putAway(server)
+    }
+
+    /** The nearby sheet is closed without opening [server]; it stays under On this network. */
+    fun putAway(server: ServerAddress) = form.update { it.copy(offered = it.offered + server.link) }
 
     fun forget(server: ServerAddress) = app.projects.forget(server)
 
