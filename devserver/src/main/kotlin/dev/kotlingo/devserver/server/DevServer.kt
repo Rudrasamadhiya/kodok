@@ -44,6 +44,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -157,6 +158,10 @@ class DevServer(
                     post(kind.path) {
                         // The address the phone reached this server at: a development build connects back to it.
                         job.start("kotlingo://${call.request.host()}:${call.request.port()}")
+                        call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), job.status()), ContentType.Application.Json)
+                    }
+                    delete(kind.path) {
+                        job.stop()
                         call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), job.status()), ContentType.Application.Json)
                     }
                     get(kind.apkPath) {
