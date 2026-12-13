@@ -118,7 +118,8 @@ fun ProjectsTab(
         if (state.recent.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle("Recently opened")
-                state.recent.take(RECENT_SHOWN).forEach { RecentRow(it, onOpen, onForget) }
+                val building = state.nearby.filter { it.info.build == "building" }.mapTo(HashSet()) { it.server.link }
+                state.recent.take(RECENT_SHOWN).forEach { RecentRow(it, it.server.link in building, onOpen, onForget) }
             }
         }
 
@@ -174,18 +175,20 @@ private fun NearbyRow(found: FoundServer, onOpen: (ServerAddress) -> Unit) {
         title = found.info.name,
         subtitle = found.server.link,
         hasIcon = found.info.hasIcon,
+        building = found.info.build == "building",
         onClick = { onOpen(found.server) },
         trailing = { BuildBadge(found.info.build) },
     )
 }
 
 @Composable
-private fun RecentRow(project: RecentProject, onOpen: (ServerAddress) -> Unit, onForget: (ServerAddress) -> Unit) {
+private fun RecentRow(project: RecentProject, building: Boolean, onOpen: (ServerAddress) -> Unit, onForget: (ServerAddress) -> Unit) {
     ProjectRow(
         server = project.server,
         title = project.title,
         subtitle = "${project.server.link} · ${DateUtils.getRelativeTimeSpanString(project.openedAt)}",
         hasIcon = true,
+        building = building,
         onClick = { onOpen(project.server) },
         trailing = {
             IconButton(onClick = { onForget(project.server) }) {
@@ -204,6 +207,7 @@ fun ProjectRow(
     hasIcon: Boolean,
     onClick: () -> Unit,
     trailing: @Composable () -> Unit,
+    building: Boolean = false,
 ) {
     OutlinedCard(
         onClick = onClick,
@@ -216,7 +220,7 @@ fun ProjectRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ProjectAvatar(server, title, hasIcon)
+            ProjectAvatar(server, title, hasIcon, building = building)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

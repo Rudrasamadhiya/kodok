@@ -1,5 +1,6 @@
 package dev.kotlingo.shell.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -29,12 +30,15 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.R
 
@@ -46,13 +50,33 @@ fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** A project's launcher icon from its dev server, or a rocket of the Launch series when it has none. */
+/**
+ * A project's launcher icon from its dev server, or a rocket of the Launch series when it has none.
+ * While its dev server is [building], Kotlin Go's blue rocket flies in its place; the project's icon
+ * comes back, fetched again, once the build is done.
+ */
 @Composable
-fun ProjectAvatar(server: ServerAddress, name: String, hasIcon: Boolean, size: Dp = 48.dp) {
+fun ProjectAvatar(server: ServerAddress, name: String, hasIcon: Boolean, size: Dp = 48.dp, building: Boolean = false) {
+    // After a build the icon may be a new one: it is asked for again rather than read from the cache.
+    var built by remember(server) { mutableStateOf(false) }
+    if (building) built = true
+    Crossfade(building, label = "building") { flying ->
+        if (flying) FlyingRocket(size) else StillIcon(server, name, hasIcon, size, fresh = built)
+    }
+}
+
+@Composable
+private fun StillIcon(server: ServerAddress, name: String, hasIcon: Boolean, size: Dp, fresh: Boolean) {
     var failed by remember(server) { mutableStateOf(false) }
     if (hasIcon && !failed) {
+        val context = LocalContext.current
+        val request = remember(server, fresh) {
+            ImageRequest.Builder(context).data(server.iconUrl.toString())
+                .apply { if (fresh) memoryCachePolicy(CachePolicy.WRITE_ONLY).diskCachePolicy(CachePolicy.WRITE_ONLY) }
+                .build()
+        }
         AsyncImage(
-            model = server.iconUrl.toString(),
+            model = request,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             onError = { failed = true },
@@ -74,24 +98,7 @@ fun ProjectLoader(server: ServerAddress, size: Dp = 112.dp) {
     val motion = rememberInfiniteTransition(label = "loading")
     var iconShown by remember(server) { mutableStateOf(false) }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (!iconShown) {
-            val hover by motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hover")
-            val burn by motion.animateFloat(0.7f, 1.15f, infiniteRepeatable(tween(140, easing = LinearEasing), RepeatMode.Reverse), label = "burn")
-            RocketTile(size) {
-                val lift = Modifier.fillMaxSize().graphicsLayer { translationY = hover * this.size.height * 0.04f }
-                Image(
-                    painterResource(R.drawable.kg_rocket_default_flame),
-                    contentDescription = null,
-                    // The flame flickers from where it leaves the rocket.
-                    modifier = lift.graphicsLayer {
-                        scaleY = burn
-                        alpha = 0.75f + 0.25f * burn
-                        transformOrigin = TransformOrigin(0.5f, FLAME_TOP)
-                    },
-                )
-                Image(painterResource(R.drawable.kg_rocket_default_body), contentDescription = "Loading", modifier = lift)
-            }
-        }
+        if (!iconShown) FlyingRocket(size)
         val breath by motion.animateFloat(0.94f, 1.04f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
         AsyncImage(
             model = server.iconUrl.toString(),
@@ -104,6 +111,28 @@ fun ProjectLoader(server: ServerAddress, size: Dp = 112.dp) {
                 scaleY = breath
             }.clip(tileShape(size)),
         )
+    }
+}
+
+/** Kotlin Go's blue rocket in flight, hovering with its flame flickering: something is being made. */
+@Composable
+private fun FlyingRocket(size: Dp) {
+    val motion = rememberInfiniteTransition(label = "flight")
+    val hover by motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hover")
+    val burn by motion.animateFloat(0.7f, 1.15f, infiniteRepeatable(tween(140, easing = LinearEasing), RepeatMode.Reverse), label = "burn")
+    RocketTile(size) {
+        val lift = Modifier.fillMaxSize().graphicsLayer { translationY = hover * this.size.height * 0.04f }
+        Image(
+            painterResource(R.drawable.kg_rocket_default_flame),
+            contentDescription = null,
+            // The flame flickers from where it leaves the rocket.
+            modifier = lift.graphicsLayer {
+                scaleY = burn
+                alpha = 0.75f + 0.25f * burn
+                transformOrigin = TransformOrigin(0.5f, FLAME_TOP)
+            },
+        )
+        Image(painterResource(R.drawable.kg_rocket_default_body), contentDescription = "Building", modifier = lift)
     }
 }
 
