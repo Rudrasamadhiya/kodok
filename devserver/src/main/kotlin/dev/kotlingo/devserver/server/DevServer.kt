@@ -56,6 +56,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlin.io.path.writeText
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -99,6 +104,7 @@ class DevServer(
     private val icon by lazy { ProjectIcon.find(project) }
 
     fun run() {
+        holdProjectLock()
         scope.launch(Dispatchers.IO) { buildLoop() }
         scope.launch {
             SourceWatcher(project.watchedRoots, project::isBuildInput).changes().collect { buildRequests.send(Unit) }
@@ -139,6 +145,27 @@ class DevServer(
         }.start(wait = true)
     }
 
+    /**
+     * One dev server per project: two would share `.kotlingo` and delete each other's generated files.
+     * The lock goes when this process ends, however it ends.
+     */
+    private fun holdProjectLock() {
+        val channel = FileChannel.open(project.workDir.resolve("start.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        val lock = try {
+            channel.tryLock()
+        } catch (e: OverlappingFileLockException) {
+            null
+        }
+        if (lock == null) {
+            Console.error("kotlingo start is already running for ${project.name}, in another terminal. Use that one, or stop it first.")
+            exitProcess(1)
+        }
+        projectLock = lock
+    }
+
+    /** Held, never read: kept so the lock is not collected and released. */
+    private var projectLock: FileLock? = null
+
     /** Whether a build has worked since the server started: after that, a failed one is the developer's to fix. */
     private var built = false
 
@@ -167,7 +194,12 @@ class DevServer(
 
             state.value = BuildState.Building
             Console.progress("Building…")
-            val outcome = pipeline.build()
+            val outcome = try {
+                pipeline.build()
+            } catch (e: IOException) {
+                // A file gone mid-build (deleted, or another program's): this build fails, the next save builds again.
+                BuildOutcome.Failure(listOf(Diagnostic("Could not read ${e.message}: ${e.javaClass.simpleName}")), Duration.ZERO)
+            }
             Console.progress(null)
             state.value = when (outcome) {
                 is BuildOutcome.Success -> {

@@ -8,6 +8,7 @@ import dev.kotlingo.devserver.project.ProjectResources
 import dev.kotlingo.devserver.project.RuntimeManifest
 import java.nio.file.Path
 import kotlin.io.path.Path
+import kotlin.io.path.readText
 
 /** A Gradle project as Kotlin Go runs it: every module's code compiled together, libraries planned. */
 /** [module]: the Gradle path of the app module that runs, like `:app`. */
@@ -44,7 +45,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
 
             val project = Project(
                 root = root,
-                name = app.projectName,
+                name = AppLabel.of(Path(app.manifest!!), app.resourceFolders) ?: app.projectName,
                 entry = EntryFunction(launcher.packageName, LauncherEntry.FUNCTION_NAME),
                 sourceRoots = sourceRoots,
                 // A development build carries the app's resources and libraries itself.
@@ -53,7 +54,9 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 libraries = if (devClient) ProjectLibraries.NONE else ProjectLibraries(libraries.compileJars, libraries.runtimeJars),
                 kotlinPlugins = modules.flatMap { it.kotlinPlugins }.distinct(),
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
-                generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate),
+                // A development build carries its own BuildConfig.
+                generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) + if (devClient) emptyMap() else
+                    BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } },
                 buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(
                     // Libraries only needed at run time still matter: their classes can be supertypes of the app's.

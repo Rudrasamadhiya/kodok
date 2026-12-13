@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -63,67 +64,71 @@ fun ProjectsTab(
     onOpen: (ServerAddress) -> Unit,
     onForget: (ServerAddress) -> Unit,
     onDismissCrash: () -> Unit,
+    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
-    Column(
-        modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Header(state.sdk)
+    // Pull down to look for dev servers on the Wi-Fi again.
+    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Header(state.sdk)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onScan, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
-                Icon(ShellIcons.Scan, contentDescription = null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Scan QR code")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onScan, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
+                    Icon(ShellIcons.Scan, contentDescription = null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scan QR code")
+                }
+                OutlinedButton(onClick = { typing = !typing }, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
+                    Icon(ShellIcons.Link, contentDescription = null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Enter link")
+                }
             }
-            OutlinedButton(onClick = { typing = !typing }, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
-                Icon(ShellIcons.Link, contentDescription = null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Enter link")
+            AnimatedVisibility(typing) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = state.addressInput,
+                        onValueChange = onAddressInput,
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("kotlingo://192.168.1.5:8081") },
+                        singleLine = true,
+                        isError = state.addressError != null,
+                        supportingText = state.addressError?.let { error -> @Composable { Text(error) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { onConnect() }),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    Button(onClick = onConnect, modifier = Modifier.padding(top = 4.dp)) { Text("Open") }
+                }
             }
-        }
-        AnimatedVisibility(typing) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.addressInput,
-                    onValueChange = onAddressInput,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("kotlingo://192.168.1.5:8081") },
-                    singleLine = true,
-                    isError = state.addressError != null,
-                    supportingText = state.addressError?.let { error -> @Composable { Text(error) } },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onConnect() }),
-                    shape = RoundedCornerShape(16.dp),
-                )
-                Button(onClick = onConnect, modifier = Modifier.padding(top = 4.dp)) { Text("Open") }
-            }
-        }
 
-        state.lastCrash?.let { CrashCard(it, onDismissCrash) }
+            state.lastCrash?.let { CrashCard(it, onDismissCrash) }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("On this network")
-                if (state.nearby.isEmpty()) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
-            }
-            if (state.nearby.isEmpty()) EmptyNearby() else state.nearby.forEach { NearbyRow(it, onOpen) }
-        }
-
-        if (state.recent.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Recently opened")
-                val building = state.nearby.filter { it.info.build == "building" }.mapTo(HashSet()) { it.server.link }
-                state.recent.take(RECENT_SHOWN).forEach { RecentRow(it, it.server.link in building, onOpen, onForget) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("On this network")
+                    if (state.nearby.isEmpty()) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+                }
+                if (state.nearby.isEmpty()) EmptyNearby() else state.nearby.forEach { NearbyRow(it, onOpen) }
             }
-        }
 
-        if (state.settings.developerConnections) UsbCard()
+            if (state.recent.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle("Recently opened")
+                    val building = state.nearby.filter { it.info.build == "building" }.mapTo(HashSet()) { it.server.link }
+                    state.recent.take(RECENT_SHOWN).forEach { RecentRow(it, it.server.link in building, onOpen, onForget) }
+                }
+            }
+
+            if (state.settings.developerConnections) UsbCard()
+        }
     }
 }
 

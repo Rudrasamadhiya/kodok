@@ -2,6 +2,7 @@ package dev.kotlingo.devserver.doctor
 
 import dev.kotlingo.devserver.Console
 import dev.kotlingo.devserver.discovery.AndroidSdk
+import dev.kotlingo.devserver.discovery.BuildConfigSource
 import dev.kotlingo.devserver.discovery.GradleApp
 import dev.kotlingo.devserver.discovery.GradleProject
 import dev.kotlingo.devserver.discovery.ModuleModel
@@ -167,6 +168,8 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
         .filter { Files.isDirectory(it) }
         .flatMap { root -> Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "java" }.toList() } }
         .filterNot { it.name == "R.java" }
+        // Kotlin Go writes BuildConfig again in Kotlin.
+        .filterNot { it in BuildConfigSource.find(listOf(it.parent)) }
 
     private fun add(verdict: Verdict, text: String, fix: String? = null) {
         findings += Finding(section, verdict, text, fix)

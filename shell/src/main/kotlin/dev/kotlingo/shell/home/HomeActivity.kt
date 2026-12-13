@@ -74,6 +74,7 @@ class HomeActivity : ComponentActivity() {
                                 onOpen = ::open,
                                 onForget = viewModel::forget,
                                 onDismissCrash = viewModel::dismissCrash,
+                                onRefresh = viewModel::refresh,
                                 modifier = Modifier.padding(padding),
                             )
                             Tab.Profile -> ProfileTab(

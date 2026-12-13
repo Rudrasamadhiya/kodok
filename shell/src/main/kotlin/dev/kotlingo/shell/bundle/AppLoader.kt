@@ -4,6 +4,7 @@ import dalvik.system.InMemoryDexClassLoader
 import dev.kotlingo.api.KotlinGoEntry
 import dev.kotlingo.protocol.ENTRY_CLASS
 import java.io.File
+import java.lang.reflect.Modifier
 import java.nio.ByteBuffer
 
 /**
@@ -19,9 +20,30 @@ object AppLoader {
 
     /** [code] and [libraryFiles] are DEX files, in loading order. */
     fun load(code: List<File>, libraryFiles: List<File>): KotlinGoEntry {
+        forgetOpenDataStores()
         val loader = InMemoryDexClassLoader((code + libraryFiles).buffers(), AppLoader::class.java.classLoader)
         return loader.loadClass(ENTRY_CLASS).getDeclaredConstructor().newInstance() as KotlinGoEntry
     }
+
+    /**
+     * DataStore is built into Kotlin Go, so the files the previous load opened stay registered, and the
+     * new load's `preferencesDataStore` fails with "multiple DataStores active for the same file".
+     * Android starts an app in a fresh process, with that list empty: it is emptied here the same way.
+     */
+    private fun forgetOpenDataStores() {
+        DATA_STORE_REGISTRIES.forEach { className ->
+            val owner = runCatching { Class.forName(className) }.getOrNull() ?: return@forEach
+            owner.declaredFields.filter { it.name.startsWith("activeFiles") && Modifier.isStatic(it.modifiers) && MutableCollection::class.java.isAssignableFrom(it.type) }
+                .forEach { field ->
+                    field.isAccessible = true
+                    @Suppress("UNCHECKED_CAST")
+                    (field.get(null) as? MutableCollection<Any?>)?.let { files -> synchronized(files) { files.clear() } }
+                }
+        }
+    }
+
+    /** Where DataStore keeps its open files: a static set on each kind of storage. */
+    private val DATA_STORE_REGISTRIES = listOf("androidx.datastore.core.FileStorage", "androidx.datastore.core.okio.OkioStorage")
 
     private fun List<File>.buffers(): Array<ByteBuffer> = map { ByteBuffer.wrap(it.readBytes()) }.toTypedArray()
 }
