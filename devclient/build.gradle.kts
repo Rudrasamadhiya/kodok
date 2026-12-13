@@ -27,7 +27,8 @@ publishing {
     publications { create<MavenPublication>("release") { afterEvaluate { from(components["release"]) } } }
 }
 // Published for apps to build against (dev builds): Kotlin metadata at 2.2 can be read by apps on Kotlin
-// 2.1 and newer, where 2.5 would demand 2.4 or newer; the stdlib it asks for is 2.2 for the same reason.
+// 2.1 and newer, where 2.5 would demand 2.4 or newer; the stdlib it asks for is 2.2 for the same reason
+// (and the libraries it asks for are the *ForApps versions in libs.versions.toml).
 kotlin {
     coreLibrariesVersion = "2.2.21"
     compilerOptions {

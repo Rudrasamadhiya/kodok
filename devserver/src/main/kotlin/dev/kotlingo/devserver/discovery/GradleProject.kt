@@ -78,8 +78,11 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
      */
     fun build(profile: String, properties: Map<String, String>): Built? {
         val wrapper = root.resolve(if (isWindows) "gradlew.bat" else "gradlew")
-        val command = listOf(wrapper.toString(), "--console=plain", "-I", Toolkit.buildScript().toString(), "-Pkotlingo.profile=$profile") +
-            javaArguments + properties.map { (key, value) -> "-P$key=$value" } + "kotlingoBuild"
+        // The build script's task reads the variant at execution time, which the configuration cache forbids.
+        val command = listOf(
+            wrapper.toString(), "--console=plain", "--no-configuration-cache", "-Dorg.gradle.isolated-projects=false",
+            "-I", Toolkit.buildScript().toString(), "-Pkotlingo.profile=$profile",
+        ) + javaArguments + properties.map { (key, value) -> "-P$key=$value" } + "kotlingoBuild"
         val process = ProcessBuilder(command)
             .directory(root.toFile())
             .redirectErrorStream(true)
@@ -89,8 +92,12 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
         val notes = mutableListOf<String>()
         // Task names show progress; errors and Gradle's "What went wrong" part say why a build failed.
         var failing = false
+        // The app's Kotlin, when it is too old to read the dev client's libraries: said once, not per library.
+        var oldKotlin: String? = null
         process.inputStream.bufferedReader().forEachLine { line ->
             when {
+                "Module was compiled with an incompatible version of Kotlin" in line ->
+                    oldKotlin = line.substringAfter("expected version is ", "").trimEnd('.').ifEmpty { "?" }
                 line.startsWith("KOTLINGO_NOTE ") -> notes += line.removePrefix("KOTLINGO_NOTE ")
                 line.startsWith("KOTLINGO_") -> markers[line.substringBefore(' ')] = line.substringAfter(' ').trim()
                 line.startsWith("* Try:") -> failing = false
@@ -101,13 +108,22 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
                 failing || line.startsWith("> Task") || line.startsWith("e: ") || line.startsWith("BUILD") -> Console.raw("    $line")
             }
         }
-        if (process.waitFor() != 0) return null
+        if (process.waitFor() != 0) {
+            oldKotlin?.let {
+                Console.raw("    The app is on Kotlin $it; a development build needs Kotlin $MIN_KOTLIN_FOR_DEV_BUILDS or newer.")
+                Console.raw("    Update the Kotlin Gradle plugin in the app's build (libs.versions.toml or build.gradle.kts).")
+            }
+            return null
+        }
         val outputs = markers["KOTLINGO_OUTPUT"] ?: return null
         return Built(Path(outputs), markers["KOTLINGO_APPLICATION_ID"].orEmpty(), notes)
     }
 
     companion object {
         private const val MODEL_MARKER = "KOTLINGO_MODEL "
+
+        /** The dev client's libraries carry Kotlin 2.2 metadata (see client/build.gradle.kts). */
+        private const val MIN_KOTLIN_FOR_DEV_BUILDS = "2.1"
         private val isWindows = System.getProperty("os.name").startsWith("Windows")
 
         /**

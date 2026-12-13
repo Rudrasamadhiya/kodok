@@ -21,6 +21,10 @@ This runs your `assembleDebug` with the dev client added to debug builds only (y
 carry it). The APK is written to `.kotlingo/dist/<applicationId>-development.apk`. Install it on the phone
 (copy the file, or `adb install`).
 
+The app needs **Kotlin 2.1 or newer** and **compileSdk 34 or newer**: the dev client's libraries are built
+for those. On an older Kotlin, `kotlingo build development` says so and which version you have. The
+development build runs on Android 7.0 and newer, even when the app's minSdk is lower; your own builds keep it.
+
 ## Run it
 
 ```sh
