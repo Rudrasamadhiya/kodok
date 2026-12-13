@@ -2,7 +2,7 @@
 #   irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex
 # Set $env:KOTLINGO_VERSION = "0.2.0" for a given version, or $env:KOTLINGO_NO_MODIFY_PATH = 1 to leave
 # your PATH alone. Installs into %LOCALAPPDATA%\Programs\kotlingo; no administrator rights.
-# In Windows Terminal, VS Code and WezTerm it shows the Kotlin Go rocket card; elsewhere, plain lines.
+# In a Windows 10 or 11 console of at least 80 columns by 20 rows it shows the Kotlin Go rocket card; elsewhere, plain lines.
 # This file is ASCII only (irm may not read it as UTF-8): other characters are made from their code points.
 & {
 $ErrorActionPreference = 'Stop'
@@ -18,6 +18,8 @@ function Get-Text([int[]]$points) { -join ($points | ForEach-Object { [char]::Co
 $e = [char]27
 $ok = Get-Text 0x2713; $bad = Get-Text 0x2717
 $width = try { [Console]::WindowWidth } catch { 0 }
+# The card redraws itself in place, which needs it to fit: in a shorter window its frames would pile up.
+$height = try { [Console]::WindowHeight } catch { 0 }
 # Windows Terminal sets WT_SESSION, except when Windows opens it as the default terminal (Command Prompt or
 # PowerShell from the Start menu). Any Windows 10 or 11 console takes colour codes once asked, so that is
 # the test; such consoles get the quadrant art, which every font draws.
@@ -33,7 +35,7 @@ function Enable-ColourCodes {
     [KotlinGo.Console]::GetConsoleMode($out, [ref]$mode) -and [KotlinGo.Console]::SetConsoleMode($out, $mode -bor 4)
   } catch { $false }
 }
-$art = (-not [Console]::IsOutputRedirected) -and (-not $env:NO_COLOR) -and $width -ge 80 -and
+$art = (-not [Console]::IsOutputRedirected) -and (-not $env:NO_COLOR) -and $width -ge 80 -and $height -ge 20 -and
   ($env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or $env:TERM_PROGRAM -eq 'WezTerm' -or (Enable-ColourCodes))
 if ($art) {
   $bold = "$e[1m"; $dim = "$e[2m"; $italic = "$e[3m"; $violet = "$e[38;5;135m"

@@ -13,7 +13,7 @@ home_dir="$HOME/.kotlingo/cli"
 bin_dir="$HOME/.local/bin"
 
 # ---- Look ----------------------------------------------------------------------------------------------
-# Colours in a terminal; the animated rocket card also needs Unicode and 80 columns. Otherwise each step
+# Colours in a terminal; the animated rocket card also needs Unicode and a window of 80 columns by 20 rows. Otherwise each step
 # prints one line as it finishes.
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
   bold=$(printf '\033[1m'); dim=$(printf '\033[2m'); italic=$(printf '\033[3m'); violet=$(printf '\033[38;5;135m')
@@ -25,9 +25,11 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
   *UTF-8* | *utf-8* | *UTF8* | *utf8*) unicode=1; ok='✓'; bad='✗'; ellipsis='…' ;;
   *) unicode=; ok='+'; bad='x'; ellipsis='...' ;;
 esac
-columns=$( (stty size < /dev/tty) 2>/dev/null | awk '{ print $2 }' 2>/dev/null) || columns=
+size=$( (stty size < /dev/tty) 2>/dev/null) || size=
+rows=${size%% *} columns=${size##* }
 art=
-[ -n "$reset" ] && [ -n "$unicode" ] && [ "${columns:-0}" -ge 80 ] && art=1
+# The card redraws itself in place, which needs it to fit: in a shorter window its frames would pile up.
+[ -n "$reset" ] && [ -n "$unicode" ] && [ "${columns:-0}" -ge 80 ] && [ "${rows:-0}" -ge 20 ] && art=1
 
 # The rocket card's art (made by installer/make-art.mjs terminal), 24 x 12 characters of block pixels in
 # three sizes: QUADRANT (2 x 2 per character, in every font), SEXTANT (2 x 3) and OCTANT (2 x 4), for
