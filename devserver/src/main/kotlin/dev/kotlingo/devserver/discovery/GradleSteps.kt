@@ -18,28 +18,44 @@ internal class GradleSteps {
     private var since = TimeSource.Monotonic.markNow()
     private var task = "configuring the project"
 
+    /** Whether a task of the current step did work, and of the whole build: up-to-date ones say so. */
+    private var stepWorked = false
+    private var worked = false
+
     init {
         show()
     }
 
     /** A `> Task :app:compileDebugKotlin` line from Gradle's plain console. */
     fun task(line: String) {
-        task = line.removePrefix("> Task ").substringBefore(' ')
+        val words = line.removePrefix("> Task ").split(' ')
+        task = words.first()
         val step = stepOf(task.substringAfterLast(':'))
         // Gradle runs some tasks of earlier steps late (lint models, metadata): the steps only go forward.
         if (step > current) {
-            Console.progress(null) // so the live line's clock counts the next step from zero
-            Console.success("${current.label} · ${minutes(since.elapsedNow().inWholeSeconds)}")
+            endStep()
             current = step
             since = TimeSource.Monotonic.markNow()
+            stepWorked = false
+        }
+        if (words.getOrNull(1) !in IDLE) {
+            stepWorked = true
+            worked = true
         }
         show()
     }
 
     /** Ends the live line; the last step is said done when the build succeeded. */
     fun finish(succeeded: Boolean) {
-        Console.progress(null)
-        if (succeeded) Console.success("${current.label} · ${minutes(since.elapsedNow().inWholeSeconds)}")
+        if (!succeeded) return Console.progress(null)
+        endStep()
+        if (!worked) Console.success("Up to date: nothing changed since the last build")
+    }
+
+    /** A step where every task was up to date gets no line: only what Gradle did is listed. */
+    private fun endStep() {
+        Console.progress(null) // so the live line's clock counts the next step from zero
+        if (stepWorked) Console.success("${current.label} · ${minutes(since.elapsedNow().inWholeSeconds)}")
     }
 
     private fun show() {
@@ -51,6 +67,9 @@ internal class GradleSteps {
     companion object {
         private val LABEL_WIDTH = Step.entries.maxOf { it.label.length }
         private const val TASK_WIDTH = 44
+
+        /** What Gradle prints after a task that did no work. */
+        private val IDLE = setOf("UP-TO-DATE", "NO-SOURCE", "SKIPPED", "FROM-CACHE")
 
         /** The tasks that write the APK or bundle, not the many that only prepare for it (signingConfigWriter…). */
         private val PACKAGE = Regex("""(package|assemble|bundle)[a-z]*|sign[a-z]*bundle|kotlingobuild""")

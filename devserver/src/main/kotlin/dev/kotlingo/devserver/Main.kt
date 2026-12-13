@@ -99,7 +99,7 @@ private fun build(folder: Path, profile: BuildProfile, share: Boolean, port: Int
         )
         profile == BuildProfile.Production -> Console.raw("\n  Upload ${built.fileName} in Google Play Console, under Test and release.")
     }
-    if (built.toString().endsWith(".apk") && share) InstallServer(built, gradle.root.fileName.toString(), choosePort(port)).run()
+    if (built.toString().endsWith(".apk") && share) InstallServer(built, gradle.root.fileName.toString(), choosePort(port, SHARE_PORTS)).run()
 }
 
 private fun start(folder: Path, port: Int, options: Options) {
@@ -186,18 +186,24 @@ private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean,
     return app.project
 }
 
+/** Dev servers take these ports, and `kotlingo mcp` and the phones look for them there. */
+private val DEV_PORTS = DEFAULT_PORT until DEFAULT_PORT + PORT_SEARCH
+
+/** A shared APK is served past them: a phone looking for a dev server must never reach it instead. */
+private val SHARE_PORTS = DEV_PORTS.last + 1..DEV_PORTS.last + PORT_SEARCH
+
 /**
  * Checks the port before the slow Gradle read. A port named with --port must be free; otherwise, like
- * `expo start`, the first free port from the default up is used, since another dev server often holds it.
+ * `expo start`, the first free port of [ports] is used, since another dev server often holds the first.
  */
-private fun choosePort(requested: Int?): Int {
+private fun choosePort(requested: Int?, ports: IntRange = DEV_PORTS): Int {
     if (requested != null) {
         if (!isFree(requested)) fail("Port $requested is in use by another program. Choose another with --port")
         return requested
     }
-    val port = (DEFAULT_PORT until DEFAULT_PORT + PORT_SEARCH).firstOrNull(::isFree)
-        ?: fail("Ports $DEFAULT_PORT to ${DEFAULT_PORT + PORT_SEARCH - 1} are all in use. Choose one with --port")
-    if (port != DEFAULT_PORT) Console.info("Port $DEFAULT_PORT is in use, so this project is served on $port")
+    val port = ports.firstOrNull(::isFree)
+        ?: fail("Ports ${ports.first} to ${ports.last} are all in use. Choose one with --port")
+    if (port != ports.first) Console.info("Port ${ports.first} is in use, so this is served on $port")
     return port
 }
 

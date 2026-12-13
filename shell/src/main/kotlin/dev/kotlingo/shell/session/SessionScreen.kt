@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.kotlingo.shell.ui.LiquidRipple
 import dev.kotlingo.shell.ui.ProjectLoader
+import dev.kotlingo.shell.ui.Waiting
 import dev.kotlingo.shell.ui.ShellTheme
 import kotlinx.coroutines.delay
 
@@ -82,7 +83,12 @@ private fun WaitingScreen(session: Session, onRetry: () -> Unit, onClose: () -> 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val link = session.link
-            if (link !is Link.Rejected) ProjectLoader(session.server)
+            when (link) {
+                Link.Connecting -> ProjectLoader(Waiting.Connecting)
+                is Link.Connected -> ProjectLoader(Waiting.Building)
+                is Link.Reconnecting -> ProjectLoader(Waiting.Unreachable)
+                is Link.Rejected -> Unit
+            }
             Text(
                 when (link) {
                     Link.Connecting -> "Connecting to ${session.server}…"

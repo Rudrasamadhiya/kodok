@@ -74,7 +74,14 @@ class DevServerConnection(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                trySend(ConnectionEvent.Lost(t.message ?: t.javaClass.simpleName))
+                // Something answered, but not a dev server: another program, or kotlingo sharing an APK.
+                val reason = if (response != null) {
+                    "Something other than kotlingo start answers there (HTTP ${response.code}). " +
+                        "Use the link kotlingo start prints."
+                } else {
+                    t.message ?: t.javaClass.simpleName
+                }
+                trySend(ConnectionEvent.Lost(reason))
                 channel.close()
             }
         })

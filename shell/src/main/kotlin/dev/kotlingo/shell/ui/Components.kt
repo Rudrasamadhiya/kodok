@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -89,30 +93,67 @@ private fun StillIcon(server: ServerAddress, name: String, hasIcon: Boolean, siz
     }
 }
 
+/** What the phone is waiting for, each with its own rocket of the Launch series. */
+enum class Waiting { Connecting, Building, Unreachable }
+
 /**
- * Shown while a project loads: the default rocket in flight, until the project's own icon arrives
- * from its dev server; then that icon, breathing. Projects without an icon keep the rocket.
+ * Shown while a project loads. Connecting: the Preview rocket, the one with the Wi-Fi ripples, sending
+ * out rings toward the PC. Building: Kotlin Go's blue rocket in flight, as in the project lists.
+ * Unreachable: that rocket on the ground, its flame out, still pinging slowly while it retries.
  */
 @Composable
-fun ProjectLoader(server: ServerAddress, size: Dp = 112.dp) {
-    val motion = rememberInfiniteTransition(label = "loading")
-    var iconShown by remember(server) { mutableStateOf(false) }
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (!iconShown) FlyingRocket(size)
-        val breath by motion.animateFloat(0.94f, 1.04f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
-        AsyncImage(
-            model = server.iconUrl.toString(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            onSuccess = { iconShown = true },
-            modifier = Modifier.size(size).graphicsLayer {
-                alpha = if (iconShown) 1f else 0f
-                scaleX = breath
-                scaleY = breath
-            }.clip(tileShape(size)),
-        )
+fun ProjectLoader(waiting: Waiting, size: Dp = 112.dp) {
+    Box(Modifier.size(size * 2), contentAlignment = Alignment.Center) {
+        Crossfade(waiting, label = "waiting") { stage ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when (stage) {
+                    Waiting.Connecting -> {
+                        Pings(size, SIGNAL, periodMillis = 1600)
+                        RocketTile(size) {
+                            Image(painterResource(R.drawable.kg_rocket_preview), contentDescription = "Connecting", Modifier.fillMaxSize())
+                        }
+                    }
+                    Waiting.Building -> FlyingRocket(size)
+                    Waiting.Unreachable -> {
+                        Pings(size, MaterialTheme.colorScheme.outline, periodMillis = 3200)
+                        RocketTile(size) {
+                            Image(
+                                painterResource(R.drawable.kg_rocket_default_body),
+                                contentDescription = "Can't reach the dev server",
+                                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.6f },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
+
+/** Rings leaving the tile one after another and fading as they widen, like a signal sent out. */
+@Composable
+private fun Pings(size: Dp, color: Color, periodMillis: Int) {
+    val motion = rememberInfiniteTransition(label = "pings")
+    val phase by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(periodMillis, easing = LinearEasing)), label = "phase")
+    Canvas(Modifier.size(size * 2)) {
+        val tile = size.toPx() / 2
+        val reach = this.size.minDimension / 2 - tile
+        repeat(PINGS) { i ->
+            val t = (phase + i.toFloat() / PINGS) % 1f
+            drawCircle(
+                color = color.copy(alpha = (1f - t) * 0.55f),
+                radius = tile * 0.9f + reach * FastOutSlowInEasing.transform(t),
+                style = Stroke(width = (1f - t) * 3.dp.toPx() + 1.dp.toPx()),
+            )
+        }
+    }
+}
+
+private const val PINGS = 3
+
+/** The Preview rocket's ripple green (make_icons.py), the colour of the signal. */
+private val SIGNAL = Color(0xFF34D399)
 
 /** Kotlin Go's blue rocket in flight, hovering with its flame flickering: something is being made. */
 @Composable
