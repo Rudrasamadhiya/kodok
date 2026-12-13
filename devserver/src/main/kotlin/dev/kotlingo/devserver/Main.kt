@@ -10,20 +10,21 @@ import dev.kotlingo.devserver.discovery.GradleApp
 import dev.kotlingo.devserver.discovery.GradleProject
 import dev.kotlingo.devserver.doctor.Doctor
 import dev.kotlingo.devserver.mcp.DevServerFinder
-import dev.kotlingo.devserver.release.AppBuild
-import dev.kotlingo.devserver.release.BuildProfile
-import dev.kotlingo.devserver.release.InstallServer
 import dev.kotlingo.devserver.mcp.McpServer
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.release.AppBuild
+import dev.kotlingo.devserver.release.BuildProfile
+import dev.kotlingo.devserver.release.InstallServer
+import dev.kotlingo.devserver.server.BuildTarget
 import dev.kotlingo.devserver.server.DevServer
-import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.devserver.server.TerminalQr
 import dev.kotlingo.devserver.server.lanAddresses
+import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.protocol.DEFAULT_PORT
 import dev.kotlingo.protocol.KOTLINGO_SDK
-import dev.kotlingo.protocol.projectUrl
 import dev.kotlingo.protocol.PORT_SEARCH
+import dev.kotlingo.protocol.projectUrl
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -141,30 +142,37 @@ private fun start(folder: Path, port: Int, options: Options) {
     val devClient = options.devClient
     val runtime = RuntimeManifest.load(runtimeFile(), setup(folder, explicit = false))
 
-    val project = when {
-        folder.resolve(Project.FILE_NAME).exists() -> {
+    val gradleProject = !folder.resolve(Project.FILE_NAME).exists()
+    val primary = try {
+        val project = if (gradleProject) discover(folder, runtime, devClient, options.refresh) else {
             require(!devClient) { "--dev-client needs a Gradle project; ${Project.FILE_NAME} projects run in the Kotlin Go app" }
             Project.load(folder)
         }
-        else -> discover(folder, runtime, devClient, options.refresh)
-    }
-    val plugins = CompilerPlugins.locate()
-    val pluginJars = project.kotlinPlugins.map { name ->
-        plugins.forName(name) ?: fail("The project uses the Kotlin $name compiler plugin, which Kotlin Go does not have")
+        BuildTarget(project, pipeline(project, runtime))
+    } catch (e: IllegalArgumentException) {
+        fail(e.message.orEmpty())
     }
 
-    printBanner(project, port, options.qr)
-    val pipeline = BuildPipeline(
-        project,
-        runtime,
-        pluginJars,
-        ResourceCompiler(runtime, project.workDir.resolve("res")),
-        KotlinCompiler(),
-        Dexer(),
-    )
-    // A Gradle project running in the Kotlin Go app can be turned into a development build from the phone.
-    val devBuilds = installFolder().resolve("devclient").takeIf { !devClient && !folder.resolve(Project.FILE_NAME).exists() }
-    DevServer(project, runtime, pipeline, port, devBuilds).run()
+    printBanner(primary.project, port, options.qr)
+    // A Gradle project in the Kotlin Go app can also feed its development build: made from the phone,
+    // and served by this same dev server the first time it connects, with no restart.
+    val devBuilds = installFolder().resolve("devclient").takeIf { gradleProject && !devClient }
+    val forDevelopmentBuild = devBuilds?.let {
+        {
+            val project = discover(folder, runtime, devClient = true, refresh = false)
+            BuildTarget(project, pipeline(project, runtime))
+        }
+    }
+    DevServer(primary, runtime, port, devBuilds, forDevelopmentBuild).run()
+}
+
+/** How [project] is built; throws IllegalArgumentException when it needs what Kotlin Go lacks. */
+private fun pipeline(project: Project, runtime: RuntimeManifest): BuildPipeline {
+    val plugins = CompilerPlugins.locate()
+    val pluginJars = project.kotlinPlugins.map { name ->
+        requireNotNull(plugins.forName(name)) { "The project uses the Kotlin $name compiler plugin, which Kotlin Go does not have" }
+    }
+    return BuildPipeline(project, runtime, pluginJars, ResourceCompiler(runtime, project.workDir.resolve("res")), KotlinCompiler(), Dexer())
 }
 
 /** The manifest of what the Kotlin Go app carries: Gradle's run task names one, an installed dev server has its own. */
@@ -198,22 +206,19 @@ private fun setup(folder: Path, explicit: Boolean): Path {
 }
 
 /** Asks the project's Gradle what it is made of, and says what Kotlin Go will do with its libraries. */
+/** The project as Gradle describes it; throws IllegalArgumentException when Kotlin Go can't run it. */
 private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean, refresh: Boolean): Project {
     val gradle = GradleProject.find(folder)
     Console.progress("Reading the project with Gradle (${gradle.root})…")
     val description = when (val result = gradle.describe(devClient, refresh)) {
         is GradleProject.Result.Failure -> {
             Console.progress(null)
-            fail(result.message)
+            throw IllegalArgumentException(result.message)
         }
         is GradleProject.Result.Success -> result
     }
     Console.progress(null)
-    val app = try {
-        GradleApp.of(gradle.root, folder, description.modules, runtime, devClient)
-    } catch (e: IllegalArgumentException) {
-        fail(e.message.orEmpty())
-    }
+    val app = GradleApp.of(gradle.root, folder, description.modules, runtime, devClient)
     val how = if (description.cached) "build files unchanged, Gradle not needed" else "with Gradle in ${shortTime(description.time)}"
     val others = description.modules.filter { it.isApplication && it.path != app.module }.map { it.path }
     val which = if (others.isEmpty()) "" else " · runs ${app.module}, not ${others.joinToString()}"

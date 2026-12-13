@@ -27,7 +27,8 @@ internal class GradleModelCache(private val root: Path, private val initScript: 
     @Serializable
     private class Entry(val key: String, val modules: List<ModuleModel>)
 
-    private val file = kotlingoFolder(root).resolve("gradle-model.json")
+    // One per way of asking: a dev server can serve the Kotlin Go app and the development build at once.
+    private val file = kotlingoFolder(root).resolve(if (devClient) "gradle-model-dev-client.json" else "gradle-model.json")
 
     fun read(): List<ModuleModel>? {
         if (!file.exists()) return null

@@ -106,8 +106,11 @@ class Project(
     /** The Kotlin version the app's build uses, `2.1.10`; null when unknown. */
     val kotlinVersion: String? = null,
 ) {
-    /** Where the dev server keeps generated code and build output, inside the project. */
-    val workDir: Path = kotlingoFolder(root)
+    /**
+     * Where the dev server keeps generated code and build output, inside the project. Code for the
+     * development build has a folder of its own: one dev server builds for both at once.
+     */
+    val workDir: Path = kotlingoFolder(root).let { if (devClient != null) it.resolve("dev-client").createDirectories() else it }
 
     fun kotlinSources(): List<Path> = sourceRoots.flatMap { root ->
         Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "kt" }.toList() }

@@ -44,14 +44,14 @@ class DevelopmentBuild(
     /** The APK to install, once ready. */
     fun apk(): Path? = previous().takeIf { status.get().state == State.Ready }
 
-    /** Starts making it, unless it is being made now. */
-    fun start() {
+    /** Starts making it for the dev server at [link], the address the phone reached it at; unless it is being made now. */
+    fun start(link: String) {
         val current = status.get()
         if (current.state == State.Building || current.state == State.Unavailable || !status.compareAndSet(current, DevBuildStatus(State.Building))) return
         Console.info("The phone asked for a development build")
         scope.launch(Dispatchers.IO) {
             val built = try {
-                AppBuild(GradleProject.find(root), devClientFolder).run(BuildProfile.Development)
+                AppBuild(GradleProject.find(root), devClientFolder).run(BuildProfile.Development, devServer = link)
             } catch (e: Exception) {
                 Console.error("The development build failed: ${e.message}")
                 null

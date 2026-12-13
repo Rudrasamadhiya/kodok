@@ -1,5 +1,6 @@
 package dev.kotlingo.shell.session
 
+import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,8 @@ private sealed interface Step {
     data class Ready(val megabytes: Long) : Step
     data class Downloading(val share: Float) : Step
     data object Installing : Step
-    data object Installed : Step
+    /** Installed as [packageName]; null when Android did not say. */
+    data class Installed(val packageName: String?) : Step
     /** [rebuild] when the build itself failed: trying again builds again. */
     data class Failed(val reason: String, val rebuild: Boolean = false) : Step
 }
@@ -97,7 +99,7 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
             val apk = installer.download { step = Step.Downloading(it) }
             step = Step.Installing
             when (val result = installer.install(apk)) {
-                is DevBuildInstaller.Result.Installed -> Step.Installed
+                is DevBuildInstaller.Result.Installed -> Step.Installed(result.packageName)
                 is DevBuildInstaller.Result.NotInstalled -> Step.Failed(result.reason)
             }
         } catch (e: CancellationException) {
@@ -138,10 +140,20 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Note("Confirm the install when Android asks. The first time, allow installs from Kotlin Go.")
                 }
-                Step.Installed -> Note(
-                    "Installed. On the PC, stop kotlingo start and run kotlingo start --dev-client, " +
-                        "then open your app: it picks up your code from there.",
-                )
+                is Step.Installed -> {
+                    // The build knows this PC: it connects on its own, and kotlingo start keeps serving both.
+                    val launch = now.packageName?.let(shell.packageManager::getLaunchIntentForPackage)
+                    Note("Installed. It runs your code from this PC and updates on every save, like here.")
+                    if (launch != null) {
+                        Button(
+                            onClick = {
+                                onDismiss()
+                                shell.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Open the development build") }
+                    }
+                }
                 is Step.Failed -> {
                     Note(now.reason)
                     Button(onClick = { if (now.rebuild) make() else checks++ }, modifier = Modifier.fillMaxWidth()) { Text("Try again") }

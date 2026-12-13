@@ -40,6 +40,12 @@ allprojects { project ->
         }
 
         if (profile == 'development') {
+            // The dev server a build made from the phone connects to on its first start; empty, the
+            // dev client asks which one.
+            def devServer = gradle.startParameter.projectProperties['kotlingo.devServer'] ?: ''
+            components.onVariants(components.selector().withBuildType('debug')) { variant ->
+                variant.manifestPlaceholders.put('kotlingoDevServer', devServer)
+            }
             // The dev client, for debug builds only: release builds never carry it. Its own
             // dependencies (OkHttp, coroutines, serialization) come with it from Maven.
             def version = new File(devClientRepo, 'dev/kotlingo/devclient').listFiles().findAll { it.isDirectory() }*.name.sort().last()

@@ -2,19 +2,16 @@ package dev.kotlingo.devserver.server
 
 import dev.kotlingo.devserver.Console
 import dev.kotlingo.devserver.build.BuildOutcome
-import dev.kotlingo.devserver.build.BuildPipeline
-import dev.kotlingo.devserver.build.Bundle
 import dev.kotlingo.devserver.build.ErrorReport
-import dev.kotlingo.devserver.project.Project
-import dev.kotlingo.devserver.project.RuntimeManifest
 import dev.kotlingo.devserver.doctor.Doctor
+import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.project.kotlingoFolder
 import dev.kotlingo.devserver.release.DevelopmentBuild
 import dev.kotlingo.devserver.shortTime
 import dev.kotlingo.devserver.watch.SourceWatcher
 import dev.kotlingo.protocol.AGENT_PATH
 import dev.kotlingo.protocol.AgentCommand
 import dev.kotlingo.protocol.AgentResult
-import dev.kotlingo.protocol.BundlePart
 import dev.kotlingo.protocol.ClientMessage
 import dev.kotlingo.protocol.DEV_BUILD_APK_PATH
 import dev.kotlingo.protocol.DEV_BUILD_PATH
@@ -37,6 +34,8 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
+import io.ktor.server.request.host
+import io.ktor.server.request.port
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -58,17 +57,20 @@ import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -78,38 +80,23 @@ import kotlinx.serialization.SerializationException
  * build events over a WebSocket, bundles over HTTP, and an AI agent's commands to the phone.
  */
 class DevServer(
-    private val project: Project,
+    private val primary: BuildTarget,
     private val runtime: RuntimeManifest,
-    private val pipeline: BuildPipeline,
     private val port: Int,
     /** Where Kotlin Go's dev client is, for development builds the phone asks for; null when it can't have one. */
     devClientFolder: Path?,
+    /** Sets up building for the app's development build, when one connects; null when this server can't. */
+    private val forDevelopmentBuild: (() -> BuildTarget)?,
 ) {
-    private sealed interface BuildState {
-        val message: ServerMessage
-
-        data object Building : BuildState {
-            override val message = ServerMessage.Building
-        }
-
-        class Ready(val bundle: Bundle, buildTime: Duration, ownPackages: List<String>) : BuildState {
-            override val message = ServerMessage.BundleReady(
-                id = bundle.id,
-                parts = bundle.parts.map { BundlePart(it.kind, it.hash, it.bytes.size) },
-                buildMillis = buildTime.inWholeMilliseconds,
-                ownPackages = ownPackages,
-            )
-        }
-
-        class Failed(errors: List<Diagnostic>) : BuildState {
-            override val message = ServerMessage.BuildFailed(errors)
-        }
-    }
-
+    private val project = primary.project
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val bundles = BundleStore()
-    private val state = MutableStateFlow<BuildState>(BuildState.Building)
     private val buildRequests = Channel<Unit>(Channel.CONFLATED)
+    /** What this server builds for: the phones it started for, and the development build once one connects. */
+    private val targets = CopyOnWriteArrayList(listOf(primary))
+    /** The targets the next build round builds. */
+    private val dirty = ConcurrentHashMap.newKeySet<BuildTarget>()
+    private var developmentTarget: Deferred<BuildTarget?>? = null
     private val agent = AgentRelay()
     private val icon by lazy { ProjectIcon.find(project) }
     private val developmentBuild = devClientFolder?.let { DevelopmentBuild(project.root, it, scope, Doctor.devBuildBlocker(project.kotlinVersion)) }
@@ -118,8 +105,12 @@ class DevServer(
         holdProjectLock()
         scope.launch(Dispatchers.IO) { buildLoop() }
         scope.launch {
-            SourceWatcher(project.watchedRoots, project::isBuildInput).changes().collect { buildRequests.send(Unit) }
+            SourceWatcher(project.watchedRoots, project::isBuildInput).changes().collect {
+                dirty.addAll(targets)
+                buildRequests.send(Unit)
+            }
         }
+        dirty.add(primary)
         buildRequests.trySend(Unit)
         val announcer = LanAnnouncer(project.name, port).apply { start(lanAddresses()) }
         Runtime.getRuntime().addShutdownHook(Thread(announcer::close))
@@ -149,7 +140,8 @@ class DevServer(
                 }
                 post(DEV_BUILD_PATH) {
                     val builds = developmentBuild ?: return@post call.respond(HttpStatusCode.NotFound)
-                    builds.start()
+                    // The address the phone reached this server at: the build connects back to it.
+                    builds.start("kotlingo://${call.request.host()}:${call.request.port()}")
                     call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), builds.status()), ContentType.Application.Json)
                 }
                 get(DEV_BUILD_APK_PATH) {
@@ -176,7 +168,7 @@ class DevServer(
      * The lock goes when this process ends, however it ends.
      */
     private fun holdProjectLock() {
-        val channel = FileChannel.open(project.workDir.resolve("start.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        val channel = FileChannel.open(kotlingoFolder(project.root).resolve("start.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
         val lock = try {
             channel.tryLock()
         } catch (e: OverlappingFileLockException) {
@@ -191,9 +183,6 @@ class DevServer(
 
     /** Held, never read: kept so the lock is not collected and released. */
     private var projectLock: FileLock? = null
-
-    /** Whether a build has worked since the server started: after that, a failed one is the developer's to fix. */
-    private var built = false
 
     /**
      * Ends `kotlingo start` when its first build fails in an app whose Gradle plugins write code (Hilt):
@@ -218,40 +207,44 @@ class DevServer(
             delay(SAVE_SETTLE) // an editor's save is often several file events
             buildRequests.tryReceive()
 
-            state.value = BuildState.Building
-            Console.progress("Building…")
-            val outcome = try {
-                pipeline.build()
-            } catch (e: IOException) {
-                // A file gone mid-build (deleted, or another program's): this build fails, the next save builds again.
-                BuildOutcome.Failure(listOf(Diagnostic("Could not read ${e.message}: ${e.javaClass.simpleName}")), Duration.ZERO)
+            for (target in targets.filter(dirty::remove)) build(target)
+        }
+    }
+
+    private fun build(target: BuildTarget) {
+        target.state.value = BuildState.Building
+        Console.progress(if (target == primary) "Building…" else "Building for the development build…")
+        val outcome = try {
+            target.pipeline.build()
+        } catch (e: IOException) {
+            // A file gone mid-build (deleted, or another program's): this build fails, the next save builds again.
+            BuildOutcome.Failure(listOf(Diagnostic("Could not read ${e.message}: ${e.javaClass.simpleName}")), Duration.ZERO)
+        }
+        Console.progress(null)
+        target.state.value = when (outcome) {
+            is BuildOutcome.Success -> {
+                target.built = true
+                bundles.put(outcome.bundle)
+                // A slow build names its slowest step, so it is clear what to look at.
+                val slowest = listOf("resources" to outcome.resources, "compile" to outcome.compile, "dex" to outcome.dex)
+                    .maxBy { it.second }.takeIf { outcome.total >= SLOW_BUILD }
+                Console.success(
+                    (if (target == primary) "" else "Development build: ") + "Built in ${shortTime(outcome.total)}" +
+                        (slowest?.let { (step, time) -> " ($step ${shortTime(time)})" } ?: "") +
+                        " · ${outcome.compiled}" +
+                        if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
+                )
+                BuildState.Ready(outcome.bundle, outcome.total, target.project.libraries.ownPackages)
             }
-            Console.progress(null)
-            state.value = when (outcome) {
-                is BuildOutcome.Success -> {
-                    built = true
-                    bundles.put(outcome.bundle)
-                    // A slow build names its slowest step, so it is clear what to look at.
-                    val slowest = listOf("resources" to outcome.resources, "compile" to outcome.compile, "dex" to outcome.dex)
-                        .maxBy { it.second }.takeIf { outcome.total >= SLOW_BUILD }
-                    Console.success(
-                        "Built in ${shortTime(outcome.total)}" +
-                            (slowest?.let { (step, time) -> " ($step ${shortTime(time)})" } ?: "") +
-                            " · ${outcome.compiled}" +
-                            if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
-                    )
-                    BuildState.Ready(outcome.bundle, outcome.total, project.libraries.ownPackages)
-                }
-                is BuildOutcome.Failure -> {
-                    val report = ErrorReport(outcome.errors)
-                    val log = project.workDir.resolve("last-build.log")
-                    runCatching { log.writeText(report.full()) }
-                    Console.error("Build failed · ${report.summary()} · full log in ${project.root.relativize(log)}")
-                    // The errors of code Hilt would have written say nothing worth reading.
-                    if (!built && project.buildTimePlugins.isNotEmpty()) stopForDevelopmentBuild()
-                    Console.raw(report.details())
-                    BuildState.Failed(outcome.errors)
-                }
+            is BuildOutcome.Failure -> {
+                val report = ErrorReport(outcome.errors)
+                val log = target.project.workDir.resolve("last-build.log")
+                runCatching { log.writeText(report.full()) }
+                Console.error("Build failed · ${report.summary()} · full log in ${project.root.relativize(log)}")
+                // The errors of code Hilt would have written say nothing worth reading.
+                if (target == primary && !target.built && project.buildTimePlugins.isNotEmpty()) stopForDevelopmentBuild()
+                Console.raw(report.details())
+                BuildState.Failed(outcome.errors)
             }
         }
     }
@@ -266,9 +259,14 @@ class DevServer(
             return close(CloseReason(CloseReason.Codes.NORMAL, reason))
         }
 
-        Console.success("${hello.device} connected")
+        val forDevelopmentBuild = hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) && project.devClient == null
+        Console.success("${hello.device} connected" + if (forDevelopmentBuild) " (development build)" else "")
         send(ServerMessage.Welcome(project.name))
-        val pushes = launch { state.collect { send(it.message) } }
+        val target = if (!forDevelopmentBuild) primary else {
+            send(ServerMessage.Building)
+            developmentTarget() ?: return close(CloseReason(CloseReason.Codes.NORMAL, "Can't build for the development build"))
+        }
+        val pushes = launch { target.state.collect { send(it.message) } }
         val phone = AgentRelay.Phone(hello.device) { send(it) }.also(agent::connected)
         try {
             while (true) {
@@ -288,11 +286,37 @@ class DevServer(
         }
     }
 
+    /**
+     * Building for the app's development build, set up the first time one connects: Gradle describes the
+     * project for it, and from then on every save builds for it too. Null when that fails; the next
+     * development build to connect tries again.
+     */
+    private suspend fun developmentTarget(): BuildTarget? {
+        val setup = forDevelopmentBuild ?: return null
+        val pending = synchronized(this) {
+            developmentTarget ?: scope.async(Dispatchers.IO) {
+                Console.info("Setting up for the development build: it gets the same code, live, on every save")
+                try {
+                    setup().also { target ->
+                        targets.add(target)
+                        dirty.add(target)
+                        buildRequests.send(Unit)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    Console.error("Can't build for the development build: ${e.message}")
+                    synchronized(this@DevServer) { developmentTarget = null }
+                    null
+                }
+            }.also { developmentTarget = it }
+        }
+        return pending.await()
+    }
+
     private fun info() = ProjectInfo(
         name = project.name,
         sdk = KOTLINGO_SDK,
         hasIcon = icon != null,
-        build = when (state.value) {
+        build = when (primary.state.value) {
             BuildState.Building -> "building"
             is BuildState.Ready -> "ready"
             is BuildState.Failed -> "failed"
@@ -303,7 +327,7 @@ class DevServer(
         project = project.name,
         root = project.root.toString(),
         devices = agent.devices,
-        build = when (val current = state.value) {
+        build = when (val current = primary.state.value) {
             BuildState.Building -> "building"
             is BuildState.Ready -> "ready"
             is BuildState.Failed -> "failed:\n" + current.message.diagnostics.joinToString("\n")
@@ -315,7 +339,7 @@ class DevServer(
             "This Kotlin Go app speaks protocol ${hello.protocolVersion}, the dev server speaks $PROTOCOL_VERSION. Install the matching shell app."
         project.devClient != null -> if (hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX)) null
             else "This dev server runs for the app's development build. Open the project in that build, or restart kotlingo start without --dev-client."
-        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) ->
+        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) && forDevelopmentBuild == null ->
             "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
         hello.runtimeId != runtime.id ->
             "This Kotlin Go app was built with different libraries than the dev server compiles against. Rebuild and reinstall the shell app."

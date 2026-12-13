@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -47,8 +48,14 @@ internal class DevClient(private val app: Application, private val runningBuild:
     private var shownActivity = WeakReference<Activity>(null)
     private val shake = ShakeDetector(app) { shownActivity.get()?.let(::showMenu) }
 
-    /** The dev server this build runs from, once picked in the launcher. */
-    val server: ServerAddress? get() = preferences.getString(SERVER, null)?.let(ServerAddress::parse)
+    /** The dev server this build runs from: the one picked in the launcher, else the one that built it. */
+    val server: ServerAddress? get() = (preferences.getString(SERVER, null) ?: builtBy)?.let(ServerAddress::parse)
+
+    /** The dev server that made this APK when the phone asked it to; null for `kotlingo build development`. */
+    private val builtBy: String? by lazy {
+        app.packageManager.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
+            .metaData?.getString(BUILT_BY)?.takeIf { it.isNotEmpty() }
+    }
 
     fun start() {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -149,6 +156,7 @@ internal class DevClient(private val app: Application, private val runningBuild:
 
     companion object {
         private const val SERVER = "server"
+        private const val BUILT_BY = "dev.kotlingo.devclient.DEV_SERVER"
 
         /** Set by [DevClientProvider] when the app's process starts. */
         lateinit var instance: DevClient
