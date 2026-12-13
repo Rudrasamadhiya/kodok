@@ -64,7 +64,17 @@ data class ProjectResources(
 data class DevClientTarget(val compileJars: List<Path>, val rClassJar: Path, val minSdk: Int)
 
 /** Libraries a project uses beyond the shell's: compiled against, and sent to the phone as library parts. */
-data class ProjectLibraries(val compileJars: List<Path>, val runtimeJars: List<Path>) {
+data class ProjectLibraries(
+    val compileJars: List<Path>,
+    val runtimeJars: List<Path>,
+    /** `group:name` prefixes of the shell's libraries the app brings its own versions of. */
+    val replaced: List<String> = emptyList(),
+    /** Package prefixes of those libraries' code, where the app's classes win over the shell's. */
+    val ownPackages: List<String> = emptyList(),
+) {
+    /** Whether the shell's copy of the library `group:name` is left out for the app's own. */
+    fun replaces(key: String): Boolean = replaced.any(key::startsWith)
+
     companion object {
         val NONE = ProjectLibraries(emptyList(), emptyList())
     }
@@ -93,6 +103,8 @@ class Project(
      * that code is missing, so when the app does not build, only a development build can run it.
      */
     val buildTimePlugins: List<String> = emptyList(),
+    /** The Kotlin version the app's build uses, `2.1.10`; null when unknown. */
+    val kotlinVersion: String? = null,
 ) {
     /** Where the dev server keeps generated code and build output, inside the project. */
     val workDir: Path = kotlingoFolder(root)

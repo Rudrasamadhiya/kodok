@@ -3,6 +3,7 @@ package dev.kotlingo.devserver.build
 import dev.kotlingo.protocol.Diagnostic
 import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.parseCommandLineArguments
+import org.jetbrains.kotlin.config.LanguageVersion
 import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSourceLocation
@@ -35,12 +36,24 @@ class KotlinCompiler {
         val optIn: List<String> = emptyList(),
         /** Further command-line flags, as the project's Gradle build passes them. */
         val extraArguments: List<String> = emptyList(),
+        /** The Kotlin version the code is written for, `2.1.10`: its language rules apply. */
+        val kotlinVersion: String? = null,
     )
 
     init {
         setIdeaIoUseFallback()
         // Reuse the compiler's application environment between builds instead of rebuilding it each time.
         System.setProperty("kotlin.environment.keepalive", "true")
+    }
+
+    /**
+     * `2.1` for `2.1.10`: the rules of the version the code was written for, or the oldest this compiler
+     * still has when that one is older. Null when it is this compiler's own, or unknown.
+     */
+    private fun supportedLanguage(version: String): String? {
+        val wanted = LanguageVersion.fromVersionString(version.split('.').take(2).joinToString(".")) ?: return null
+        val oldest = LanguageVersion.entries.first { !it.isUnsupported }
+        return maxOf(wanted, oldest).takeIf { it < LanguageVersion.LATEST_STABLE }?.versionString
     }
 
     sealed interface Result {
@@ -73,6 +86,9 @@ class KotlinCompiler {
             pluginClasspaths = options.plugins.map { it.toString() }.toTypedArray()
             if (options.friendPaths.isNotEmpty()) friendPaths = options.friendPaths.map { it.toString() }.toTypedArray()
             if (options.optIn.isNotEmpty()) optIn = (optIn.orEmpty().toList() + options.optIn).toTypedArray()
+            // Kotlin turns warnings into errors from one version to the next: code compiles by the rules of
+            // the version it was written for, as long as this compiler still has them.
+            if (languageVersion == null) languageVersion = options.kotlinVersion?.let(::supportedLanguage)
         }
         val collector = Collector(displayPath)
         K2JVMCompiler().exec(collector, Services.EMPTY, arguments)

@@ -51,13 +51,13 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 // A development build carries the app's resources and libraries itself.
                 resources = resourceRoots.takeIf { it.isNotEmpty() && !devClient }
                     ?.let { ProjectResources(it, app.namespace, resourcePackages, assetRoots) },
-                libraries = if (devClient) ProjectLibraries.NONE else ProjectLibraries(libraries.compileJars, libraries.runtimeJars),
+                libraries = if (devClient) ProjectLibraries.NONE else ProjectLibraries(libraries.compileJars, libraries.runtimeJars, libraries.replaced, libraries.ownPackages),
                 kotlinPlugins = modules.flatMap { it.kotlinPlugins }.distinct(),
+                kotlinVersion = app.kotlinVersion,
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
-                // A development build carries its own BuildConfig and library versions.
+                // A development build carries its own BuildConfig.
                 generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) + if (devClient) emptyMap() else
-                    BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } } +
-                    (LibraryCompat.FILE_NAME to LibraryCompat::source),
+                    BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } },
                 buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(
                     // Libraries only needed at run time still matter: their classes can be supertypes of the app's.

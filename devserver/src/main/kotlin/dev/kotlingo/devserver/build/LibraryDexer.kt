@@ -29,9 +29,9 @@ class LibraryDexer(private val runtime: RuntimeManifest, private val dexer: Dexe
 
     private var cached: Pair<String, List<Part>>? = null
 
-    /** DEX parts for [jars]; none when there are no jars. */
+    /** DEX parts for [jars]; none when there are no jars. The shell's libraries that [replaced] says are left out. */
     @OptIn(ExperimentalPathApi::class)
-    fun parts(jars: List<Path>): Result {
+    fun parts(jars: List<Path>, replaced: (String) -> Boolean): Result {
         if (jars.isEmpty()) return Result.Success(emptyList())
         val key = sha256Hex(jars.joinToString("\n") { "$it ${it.fileSize()}" }.toByteArray()).take(16)
         cached?.let { (cachedKey, parts) -> if (cachedKey == key) return Result.Success(parts) }
@@ -39,7 +39,7 @@ class LibraryDexer(private val runtime: RuntimeManifest, private val dexer: Dexe
         val folder = cacheDir.resolve(key)
         val stored = folder.takeIf { it.exists() }?.listDirectoryEntries("*.dex")?.sortedBy { it.name.removeSuffix(".dex").toInt() }
         val files = if (!stored.isNullOrEmpty()) stored.map { it.readBytes() } else {
-            when (val result = dexer.dex(jars, runtime.bootClasspathFiles, runtime.libraryFiles, runtime.minSdk)) {
+            when (val result = dexer.dex(jars, runtime.bootClasspathFiles, runtime.libraryFiles(replaced), runtime.minSdk)) {
                 is Dexer.Result.Failure -> return Result.Failure(result.errors)
                 is Dexer.Result.Success -> {
                     if (cacheDir.exists()) cacheDir.deleteRecursively() // only the current set is worth keeping

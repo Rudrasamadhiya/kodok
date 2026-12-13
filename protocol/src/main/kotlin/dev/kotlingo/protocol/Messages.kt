@@ -51,7 +51,13 @@ sealed interface ServerMessage {
      */
     @Serializable
     @SerialName("bundle")
-    data class BundleReady(val id: String, val parts: List<BundlePart>, val buildMillis: Long) : ServerMessage
+    data class BundleReady(
+        val id: String,
+        val parts: List<BundlePart>,
+        val buildMillis: Long,
+        /** Package prefixes the bundle's own classes win in over the shell's: libraries the app brings its own version of. */
+        val ownPackages: List<String> = emptyList(),
+    ) : ServerMessage
 
     @Serializable
     @SerialName("buildFailed")

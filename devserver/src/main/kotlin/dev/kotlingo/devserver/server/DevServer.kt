@@ -83,11 +83,12 @@ class DevServer(
             override val message = ServerMessage.Building
         }
 
-        class Ready(val bundle: Bundle, buildTime: Duration) : BuildState {
+        class Ready(val bundle: Bundle, buildTime: Duration, ownPackages: List<String>) : BuildState {
             override val message = ServerMessage.BundleReady(
                 id = bundle.id,
                 parts = bundle.parts.map { BundlePart(it.kind, it.hash, it.bytes.size) },
                 buildMillis = buildTime.inWholeMilliseconds,
+                ownPackages = ownPackages,
             )
         }
 
@@ -214,7 +215,7 @@ class DevServer(
                             " · ${outcome.compiled}" +
                             if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
                     )
-                    BuildState.Ready(outcome.bundle, outcome.total)
+                    BuildState.Ready(outcome.bundle, outcome.total, project.libraries.ownPackages)
                 }
                 is BuildOutcome.Failure -> {
                     val report = ErrorReport(outcome.errors)

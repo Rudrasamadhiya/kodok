@@ -94,7 +94,7 @@ class BuildPipeline(
         val sources = (project.kotlinSources() + generated).associateWith { it.readText() }
         val dev = project.devClient
         // A development build has the app's own libraries and R class; the Kotlin Go app has its runtime.
-        val libraryJars = dev?.let { it.compileJars + listOf(it.rClassJar) } ?: (runtime.libraryFiles + project.libraries.compileJars)
+        val libraryJars = dev?.let { it.compileJars + listOf(it.rClassJar) } ?: (runtime.libraryFiles(project.libraries::replaces) + project.libraries.compileJars)
         val classpath = rClasses + runtime.bootClasspathFiles + libraryJars
         val setup = sha256Hex(
             (classpath.map { it.toString() } + compilerPlugins.map { it.toString() } + compiledResources?.rSignature.orEmpty())
@@ -118,7 +118,7 @@ class BuildPipeline(
                 is Dexer.Result.Success -> dexed.files.also { storedCode.write(it, dexInputs) }
             }
         }).map { Part(PartKind.Dex, it) }
-        val libraryParts = when (val result = libraries.parts(project.libraries.runtimeJars)) {
+        val libraryParts = when (val result = libraries.parts(project.libraries.runtimeJars, project.libraries::replaces)) {
             is LibraryDexer.Result.Failure -> return fail(result.errors.map { it.copy(message = "Library: ${it.message}") })
             is LibraryDexer.Result.Success -> result.parts
         }
@@ -136,7 +136,7 @@ class BuildPipeline(
 
     @OptIn(ExperimentalPathApi::class)
     private fun compile(plan: IncrementalPlan.Plan, all: List<Path>, classpath: List<Path>): Compiled {
-        val options = KotlinCompiler.Options(classpath = classpath, moduleName = MODULE_NAME, jvmTarget = "17", plugins = compilerPlugins)
+        val options = KotlinCompiler.Options(classpath = classpath, moduleName = MODULE_NAME, jvmTarget = "17", plugins = compilerPlugins, kotlinVersion = project.kotlinVersion)
         return when (plan) {
             IncrementalPlan.Plan.UpToDate -> Compiled.Done("no code changes", 0)
             is IncrementalPlan.Plan.Full -> {
