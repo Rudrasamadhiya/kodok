@@ -96,7 +96,7 @@ was found, so it can run in CI.
 
 ## kotlingo --version
 
-Prints the installed version, such as `kotlingo 0.3.0`. `kotlingo version` and `-v` do the same.
+Prints the installed version, such as `kotlingo 0.3.1`. `kotlingo version` and `-v` do the same.
 
 ## Environment
 
