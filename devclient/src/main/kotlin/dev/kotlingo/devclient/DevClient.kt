@@ -1,7 +1,6 @@
 package dev.kotlingo.devclient
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -11,7 +10,6 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.text.format.DateUtils
-import android.widget.TextView
 import android.widget.Toast
 import dev.kotlingo.client.ConnectionEvent
 import dev.kotlingo.client.DevServerConnection
@@ -210,25 +208,19 @@ internal class DevClient(
 
     private fun showMenu(activity: Activity) {
         val connected = mode == Mode.Connected
-        val actions = buildList<Pair<String, () -> Unit>> {
-            add("Reload" to ::reload)
-            if (connected) add("Save this version (runs without the PC)" to ::saveVersion)
-            if (connected) add("Run the saved version" to ::runSaved)
-            add((if (connected) "Change dev server" else "Connect to a dev server") to { openLauncher(activity) })
+        val actions = buildList {
+            if (connected) add(DevMenuSheet.Action("Save this version (runs without the PC)", ::saveVersion))
+            if (connected) add(DevMenuSheet.Action("Run the saved version", ::runSaved))
         }
-        AlertDialog.Builder(activity)
-            .setTitle(activity.applicationInfo.loadLabel(activity.packageManager))
-            .setView(
-                TextView(activity).apply {
-                    text = about()
-                    textSize = 13f
-                    val pad = (20 * resources.displayMetrics.density).toInt()
-                    setPadding(pad, pad / 2, pad, 0)
-                },
-            )
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
-            .setNegativeButton("Close", null)
-            .show()
+        val (status, details) = about().let { it.substringBefore('\n') to it.substringAfter('\n') }
+        DevMenuSheet(activity).show(
+            status = status,
+            about = details,
+            onReload = ::reload,
+            onServers = { openLauncher(activity) },
+            serversLabel = if (connected) "Dev servers" else "Connect",
+            actions = actions,
+        )
     }
 
     /** The build, as the menu tells it: how it runs, its version, and the Android versions it runs on. */
