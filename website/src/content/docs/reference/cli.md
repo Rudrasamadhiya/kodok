@@ -84,10 +84,11 @@ See [The Android SDK](/kotlin-go/get-started/install-cli/#the-android-sdk).
 Checks the computer and the project without building anything, like `expo doctor`, and says what is in the
 way of running the app and how to fix it:
 
-- an older `kotlingo` than the newest release, and the Android SDK;
-- the app's Kotlin version, compileSdk and minSdk;
-- in the Kotlin Go app: Gradle plugins that write code (Hilt, Firebase), native code, Java files (generated
-  `BuildConfig` included), libraries with services or receivers, libraries newer than Kotlin Go's;
+- this computer: an older `kotlingo` than the newest release, the Java in use, the Android SDK and the
+  parts it lacks, phones adb sees over USB, the Wi-Fi address the phone reaches, and whether port 8081 is free;
+- the project, found or not, and the app's Kotlin version, compileSdk and minSdk;
+- in the Kotlin Go app: Gradle plugins that write code (Hilt, Firebase), native code, Java files (a generated
+  `BuildConfig` is converted, so it is fine), libraries with services or receivers, libraries newer than Kotlin Go's;
 - as a development build: Kotlin 2.1 or newer and compileSdk 34 or newer.
 
 It ends with how to run the app: `kotlingo start`, or a development build. It exits with 1 when a problem

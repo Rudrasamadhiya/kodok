@@ -72,10 +72,13 @@ fun main(args: Array<String>) {
     val options = try {
         Options.parse(args)
     } catch (e: IllegalArgumentException) {
-        fail("${e.message}\n\n$USAGE")
+        fail(e.message.orEmpty().let { if (HELP_HINT in it) it else "$it\n$HELP_HINT" })
     }
     val folder = Path(options.folder ?: ".").absolute().normalize()
     try {
+        if (options.command == Command.Start || options.command == Command.Build) {
+            requireProject(folder, options.command.name.lowercase(), here = options.folder == null)
+        }
         when (options.command) {
             Command.Mcp -> McpServer(DevServerFinder(Path(".").absolute(), options.port)).run()
             Command.Start -> start(folder, choosePort(options.port), options)
@@ -86,6 +89,38 @@ fun main(args: Array<String>) {
     } catch (e: IllegalArgumentException) {
         fail(e.message ?: "Invalid project")
     }
+}
+
+/**
+ * Checked before the SDK: in a folder with no project, the SDK is not what is wrong, and installing
+ * one would not help.
+ */
+private fun requireProject(folder: Path, command: String, here: Boolean) {
+    if (folder.resolve(Project.FILE_NAME).exists()) return
+    generateSequence(folder) { it.parent }.firstOrNull { dir -> GRADLE_SETTINGS.any { dir.resolve(it).exists() } }
+        ?: fail("No Android project ${if (here) "here" else "in $folder"}. Run kotlingo $command in the folder with settings.gradle.kts, or pass the folder.")
+}
+
+private val GRADLE_SETTINGS = listOf("settings.gradle.kts", "settings.gradle")
+
+private const val HELP_HINT = "Run kotlingo --help for all commands."
+
+/** What a mistyped [word] was meant to be, as in "strat" for start, or null when nothing is close. */
+internal fun unknownCommand(word: String): String {
+    val known = Command.entries.map { it.name.lowercase() } + listOf("help", "version")
+    val meant = known.map { it to distance(word.lowercase(), it) }.filter { it.second <= 2 }.minByOrNull { it.second }?.first
+    return "Unknown command \"$word\"." + (meant?.let { " Did you mean $it?" } ?: "") + " $HELP_HINT"
+}
+
+/** Edits (insert, delete, replace, swap two neighbours) that turn [a] into [b]. */
+private fun distance(a: String, b: String): Int {
+    val d = Array(a.length + 1) { i -> IntArray(b.length + 1) { j -> if (i == 0) j else if (j == 0) i else 0 } }
+    for (i in 1..a.length) for (j in 1..b.length) {
+        val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+        d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+        if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+    }
+    return d[a.length][b.length]
 }
 
 private fun build(folder: Path, profile: BuildProfile, share: Boolean, port: Int?) {
@@ -228,8 +263,9 @@ private data class Options(
 ) {
     companion object {
         fun parse(args: Array<String>): Options {
-            val command = Command.entries.firstOrNull { it.name.equals(args.firstOrNull(), ignoreCase = true) }
-                ?: throw IllegalArgumentException("Expected a command")
+            val word = args.first()
+            val command = Command.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
+                ?: throw IllegalArgumentException(unknownCommand(word))
             var rest = args.drop(1)
             val profile = if (command == Command.Build) {
                 BuildProfile.of(rest.firstOrNull().orEmpty())

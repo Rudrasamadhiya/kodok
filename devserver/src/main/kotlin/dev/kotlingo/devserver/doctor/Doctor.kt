@@ -8,9 +8,13 @@ import dev.kotlingo.devserver.discovery.GradleProject
 import dev.kotlingo.devserver.discovery.ModuleModel
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.server.lanAddresses
+import dev.kotlingo.protocol.DEFAULT_PORT
+import dev.kotlingo.protocol.PORT_SEARCH
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.net.ServerSocket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -18,6 +22,7 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.name
@@ -42,7 +47,10 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
     fun run(): Boolean {
         Console.raw("\n  Kotlin Go doctor · $folder")
         checkVersion()
+        checkJava()
         val sdk = checkSdk()
+        checkPhones(sdk)
+        checkNetwork()
         val app = if (folder.resolve(Project.FILE_NAME).exists()) null else checkProject(sdk)
         findings.groupBy { it.section }.forEach { (title, items) ->
             Console.raw("\n  $title")
@@ -74,10 +82,53 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
             newer(latest, installed) -> add(
                 Verdict.Problem,
                 "kotlingo $installed is installed; $latest is out, with fixes for apps that fail on older ones",
-                "Update: irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex",
+                "Update: " + if (WINDOWS) "irm $DOWNLOADS/install.ps1 | iex" else "curl -fsSL $DOWNLOADS/install.sh | sh",
             )
             else -> add(Verdict.Ok, "kotlingo $installed, the newest")
         }
+    }
+
+    /** The Java kotlingo runs on, which also compiles the app. */
+    private fun checkJava() {
+        add(Verdict.Ok, "Java ${Runtime.version().feature()} in ${System.getProperty("java.home")}")
+    }
+
+    /** Phones adb sees over USB. None is fine: the phone can connect over Wi-Fi instead. */
+    private fun checkPhones(sdk: Path?) {
+        val adb = sdk?.resolve("platform-tools")?.resolve(if (WINDOWS) "adb.exe" else "adb")?.takeIf { it.exists() }
+            ?: return add(Verdict.Note, "No adb, so no phone over USB; Wi-Fi works without it", "Run kotlingo setup to install it")
+        val output = runCatching {
+            val process = ProcessBuilder(adb.toString(), "devices", "-l").redirectErrorStream(true).start()
+            if (!process.waitFor(TIMEOUT.seconds * 3, TimeUnit.SECONDS)) {
+                process.destroy()
+                null
+            } else {
+                process.inputStream.bufferedReader().readText()
+            }
+        }.getOrNull() ?: return add(Verdict.Note, "adb did not answer, so phones over USB were not checked")
+        val lines = output.lines().drop(1).filter { it.isNotBlank() && !it.startsWith("*") }
+        val ready = lines.filter { it.split(Regex("\\s+")).getOrNull(1) == "device" }
+        val waiting = lines.size - ready.size
+        when {
+            ready.isNotEmpty() -> add(Verdict.Ok, "Over USB: " + ready.joinToString { line ->
+                Regex("model:(\\S+)").find(line)?.groupValues?.get(1)?.replace('_', ' ') ?: line.substringBefore(' ')
+            })
+            waiting > 0 -> add(Verdict.Warning, "A phone is plugged in but not ready for adb", "Unlock it and allow USB debugging on its screen")
+            else -> add(Verdict.Note, "No phone over USB; the phone can connect over Wi-Fi instead")
+        }
+    }
+
+    /** The address the phone reaches this computer on, and the port kotlingo start takes first. */
+    private fun checkNetwork() {
+        val address = lanAddresses().firstOrNull()
+        if (address == null) {
+            add(Verdict.Warning, "No Wi-Fi or Ethernet address: the phone can only connect over USB", "Join the phone's Wi-Fi network, or plug the phone in")
+        } else {
+            add(Verdict.Ok, "The phone reaches this computer at ${address.ip} (${address.adapter}), on the same Wi-Fi")
+        }
+        val free = runCatching { ServerSocket(DEFAULT_PORT).close() }.isSuccess
+        if (free) add(Verdict.Ok, "Port $DEFAULT_PORT is free for kotlingo start")
+        else add(Verdict.Note, "Port $DEFAULT_PORT is taken; kotlingo start takes the next free one, up to ${DEFAULT_PORT + PORT_SEARCH - 1}")
     }
 
     private fun checkSdk(): Path? {
@@ -185,6 +236,8 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
 
     companion object {
         private const val LATEST_RELEASE = "https://api.github.com/repos/Rudrasamadhiya/kotlin-go/releases/latest"
+        private const val DOWNLOADS = "https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download"
+        private val WINDOWS = System.getProperty("os.name").startsWith("Windows")
         private val TIMEOUT: Duration = Duration.ofSeconds(3)
 
         /** The dev client's libraries carry Kotlin 2.2 metadata, which Kotlin 2.1 reads (see client/build.gradle.kts). */
