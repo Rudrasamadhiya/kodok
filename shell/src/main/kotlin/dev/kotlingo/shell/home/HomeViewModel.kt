@@ -10,7 +10,14 @@ import dev.kotlingo.shell.Settings
 import dev.kotlingo.client.FoundServer
 import dev.kotlingo.client.LanDiscovery
 import dev.kotlingo.client.ServerAddress
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -32,6 +39,8 @@ data class HomeState(
     val addressError: String? = null,
     /** Stack trace of a crash from the previous run, until dismissed. */
     val lastCrash: String? = null,
+    /** While a pull-to-refresh looks for dev servers again. */
+    val refreshing: Boolean = false,
     /** Links of the nearby servers already announced (rippled or opened), so each is announced once while it runs. */
     val announced: Set<String> = emptySet(),
 ) {
@@ -49,7 +58,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val form = MutableStateFlow(HomeState(lastCrash = app.lastCrash))
 
     // A server that goes away is forgotten as announced, so starting it again ripples again.
-    private val nearby = discovery.servers()
+    private val refreshes = MutableStateFlow(0)
+
+    // A refresh starts looking afresh, as NSD can miss a server or keep one that stopped. The list stays
+    // as it was while looking, rather than blinking empty, and is replaced by what is found.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val nearby = refreshes.flatMapLatest { refresh ->
+        if (refresh == 0) discovery.servers() else channelFlow {
+            var heard = false
+            launch {
+                delay(REFRESH_WAIT)
+                if (!heard) send(emptyList())
+                form.update { it.copy(refreshing = false) }
+            }
+            discovery.servers().drop(1).collect { found ->
+                heard = true
+                send(found)
+            }
+        }
+    }
         .catch { emitAll(flowOf(emptyList())) }
         .onEach { found ->
             val present = found.mapTo(HashSet()) { it.server.link }
@@ -60,6 +87,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         combine(form, nearby, app.projects.projects, app.settings.settings) { form, nearby, recent, settings ->
             form.copy(nearby = nearby, recent = recent, settings = settings)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), form.value)
+
+    fun refresh() {
+        form.update { it.copy(refreshing = true) }
+        refreshes.update { it + 1 }
+    }
 
     fun onAddressInput(text: String) = form.update { it.copy(addressInput = text, addressError = null) }
 
@@ -94,3 +126,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         form.update { it.copy(lastCrash = null) }
     }
 }
+
+/** How long a refresh looks before showing what it found, nothing included. */
+private val REFRESH_WAIT = 1500.milliseconds

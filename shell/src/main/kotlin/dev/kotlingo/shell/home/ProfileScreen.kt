@@ -3,6 +3,7 @@ package dev.kotlingo.shell.home
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.Settings
 import dev.kotlingo.shell.ThemeMode
-import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.ui.SectionTitle
 import dev.kotlingo.shell.ui.ShellIcons
 
@@ -168,6 +169,14 @@ private fun SettingsCard(settings: Settings, onSettings: ((Settings) -> Settings
                             selected = settings.theme == mode,
                             onClick = { onSettings { it.copy(theme = mode) } },
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                            icon = {
+                                val icon = when (mode) {
+                                    ThemeMode.System -> ShellIcons.System
+                                    ThemeMode.Light -> ShellIcons.Light
+                                    ThemeMode.Dark -> ShellIcons.Dark
+                                }
+                                Icon(icon, contentDescription = null, Modifier.size(18.dp))
+                            },
                         ) { Text(mode.name) }
                     }
                 }
@@ -208,7 +217,7 @@ private fun Toggle(title: String, description: String, checked: Boolean, onChang
 @Composable
 private fun AboutCard(sdk: Int) {
     val context = LocalContext.current
-    val app = context.applicationContext as KotlinGoApplication
+    val app = requireNotNull(LocalActivity.current).application as KotlinGoApplication
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,13 +225,27 @@ private fun AboutCard(sdk: Int) {
             InfoLine("SDK", "$sdk")
             InfoLine("Runtime", app.hello.runtimeId.take(12))
             InfoLine("Device", "${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
-            TextButton(
-                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOCS_URL))) },
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Icon(ShellIcons.Book, contentDescription = null, Modifier.size(18.dp))
-                Text("  Documentation")
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                TextButton(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOCS_URL))) },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Icon(ShellIcons.Book, contentDescription = null, Modifier.size(18.dp))
+                    Text("  Documentation")
+                }
+                TextButton(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Icon(ShellIcons.Link, contentDescription = null, Modifier.size(18.dp))
+                    Text("  GitHub")
+                }
             }
+            Text(
+                "Developed by Rudra Samadhiya",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -251,3 +274,4 @@ private fun NameDialog(current: String, onDone: (String) -> Unit, onDismiss: () 
 
 /** Where Kotlin Go's documentation is published. */
 const val DOCS_URL = "https://rudrasamadhiya.github.io/kotlin-go/"
+const val GITHUB_URL = "https://github.com/Rudrasamadhiya/kotlin-go"

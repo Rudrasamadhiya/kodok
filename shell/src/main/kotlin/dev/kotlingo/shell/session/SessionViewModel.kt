@@ -1,8 +1,11 @@
 package dev.kotlingo.shell.session
 
+import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.activity.ComponentActivity
+import dev.kotlingo.client.ConnectionEvent
+import dev.kotlingo.client.DevServerConnection
+import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.protocol.AgentResult
 import dev.kotlingo.protocol.ClientMessage
 import dev.kotlingo.protocol.PartKind
@@ -12,9 +15,7 @@ import dev.kotlingo.shell.agent.AppAgent
 import dev.kotlingo.shell.bundle.AppLoader
 import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.bundle.AppViewModels
-import dev.kotlingo.client.ConnectionEvent
-import dev.kotlingo.client.DevServerConnection
-import dev.kotlingo.client.ServerAddress
+import dev.kotlingo.shell.home.LauncherIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,9 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
 
     init {
         connect()
+        viewModelScope.launch {
+            session.collect { app.launcherIcons.report(this@SessionViewModel, it.iconState()) }
+        }
     }
 
     /** Starts the app over from its current build: fresh screens, fresh ViewModels. */
@@ -65,6 +69,7 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
     }
 
     override fun onCleared() {
+        app.launcherIcons.forget(this)
         _session.value.app?.retire()
     }
 
@@ -95,6 +100,7 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
                     connection?.cancel() // retrying on its own cannot help
                 }
                 ServerMessage.Building -> _session.update { it.copy(building = true) }
+                ServerMessage.SaveVersion -> Unit // for development builds: Kotlin Go always runs the newest
                 is ServerMessage.BuildFailed -> _session.update {
                     it.copy(building = false, problem = Problem.BuildFailed(message.diagnostics))
                 }
@@ -142,6 +148,14 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
         fun of(kind: PartKind) = files.filter { it.first == kind }.map { it.second }
         val code = of(PartKind.Dex).ifEmpty { error("The bundle has no code") }
         val resources = of(PartKind.Resources).singleOrNull()?.let { table -> AppResources.open(app, table) }
-        return RunningApp(bundle.id, AppLoader.load(code, of(PartKind.Library)), resources, AppViewModels(app))
+        return RunningApp(bundle.id, AppLoader.load(code, of(PartKind.Library), bundle.ownPackages), resources, AppViewModels(app))
     }
+}
+
+/** What Kotlin Go's home-screen icon shows for this session; null before it has an app or a build. */
+private fun Session.iconState(): LauncherIcons.State? = when {
+    building -> LauncherIcons.State.Building
+    problem != null -> LauncherIcons.State.Failed
+    app != null -> LauncherIcons.State.Running
+    else -> null
 }

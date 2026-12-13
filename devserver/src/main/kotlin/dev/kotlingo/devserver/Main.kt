@@ -8,21 +8,25 @@ import dev.kotlingo.devserver.build.ResourceCompiler
 import dev.kotlingo.devserver.discovery.AndroidSdk
 import dev.kotlingo.devserver.discovery.GradleApp
 import dev.kotlingo.devserver.discovery.GradleProject
+import dev.kotlingo.devserver.doctor.Doctor
 import dev.kotlingo.devserver.mcp.DevServerFinder
-import dev.kotlingo.devserver.release.AppBuild
-import dev.kotlingo.devserver.release.BuildProfile
-import dev.kotlingo.devserver.release.InstallServer
 import dev.kotlingo.devserver.mcp.McpServer
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.project.kotlingoFolder
+import dev.kotlingo.devserver.release.AppBuild
+import dev.kotlingo.devserver.release.BuildProfile
+import dev.kotlingo.devserver.release.InstallServer
+import dev.kotlingo.devserver.server.BuildTarget
 import dev.kotlingo.devserver.server.DevServer
-import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.devserver.server.TerminalQr
 import dev.kotlingo.devserver.server.lanAddresses
+import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.protocol.DEFAULT_PORT
 import dev.kotlingo.protocol.KOTLINGO_SDK
-import dev.kotlingo.protocol.projectUrl
 import dev.kotlingo.protocol.PORT_SEARCH
+import dev.kotlingo.protocol.URL_SCHEME
+import dev.kotlingo.protocol.projectUrl
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -38,6 +42,7 @@ private val USAGE = """
     |       kotlingo build <development|preview|production> [project folder] [--no-share]
     |       kotlingo mcp [--port <port>]
     |       kotlingo setup
+    |       kotlingo doctor [project folder]
     |       kotlingo --version
     |
     |  start  Serves an Android Compose app to the Kotlin Go app on your phone, and updates it on every save.
@@ -51,6 +56,8 @@ private val USAGE = """
     |           production   the release App Bundle (AAB) for Google Play
     |  mcp    An MCP server on stdio for AI agents (Claude Code, Cursor, Antigravity): they see and drive
     |         the app running in Kotlin Go. It talks to the `kotlingo start` of the folder it runs in.
+    |  doctor Checks the computer and the project without building it: what is in the way of running it in
+    |         the Kotlin Go app or as a development build, and how to fix it, like expo doctor.
     |  setup  Installs the Android SDK parts Kotlin Go needs; start and build run it by themselves the first
     |         time. With no SDK on this computer, one is installed into ~/.kotlingo/android-sdk.
 """.trimMargin()
@@ -62,25 +69,61 @@ fun main(args: Array<String>) {
         return
     }
     if (args.first() in setOf("version", "--version", "-v")) {
-        println("kotlingo ${Options::class.java.`package`?.implementationVersion ?: "(development build)"}")
+        println("kotlingo ${kotlingoVersion() ?: "(development build)"}")
         return
     }
     val options = try {
         Options.parse(args)
     } catch (e: IllegalArgumentException) {
-        fail("${e.message}\n\n$USAGE")
+        fail(e.message.orEmpty().let { if (HELP_HINT in it) it else "$it\n$HELP_HINT" })
     }
     val folder = Path(options.folder ?: ".").absolute().normalize()
     try {
+        if (options.command == Command.Start || options.command == Command.Build) {
+            requireProject(folder, options.command.name.lowercase(), here = options.folder == null)
+        }
         when (options.command) {
             Command.Mcp -> McpServer(DevServerFinder(Path(".").absolute(), options.port)).run()
             Command.Start -> start(folder, choosePort(options.port), options)
             Command.Build -> build(folder, options.profile!!, options.share, options.port)
             Command.Setup -> setup(folder, explicit = true)
+            Command.Doctor -> if (!Doctor(folder, runtimeFile(), kotlingoVersion()).run()) exitProcess(1)
         }
     } catch (e: IllegalArgumentException) {
         fail(e.message ?: "Invalid project")
     }
+}
+
+/**
+ * Checked before the SDK: in a folder with no project, the SDK is not what is wrong, and installing
+ * one would not help.
+ */
+private fun requireProject(folder: Path, command: String, here: Boolean) {
+    if (folder.resolve(Project.FILE_NAME).exists()) return
+    generateSequence(folder) { it.parent }.firstOrNull { dir -> GRADLE_SETTINGS.any { dir.resolve(it).exists() } }
+        ?: fail("No Android project ${if (here) "here" else "in $folder"}. Run kotlingo $command in the folder with settings.gradle.kts, or pass the folder.")
+}
+
+private val GRADLE_SETTINGS = listOf("settings.gradle.kts", "settings.gradle")
+
+private const val HELP_HINT = "Run kotlingo --help for all commands."
+
+/** What a mistyped [word] was meant to be, as in "strat" for start, or null when nothing is close. */
+internal fun unknownCommand(word: String): String {
+    val known = Command.entries.map { it.name.lowercase() } + listOf("help", "version")
+    val meant = known.map { it to distance(word.lowercase(), it) }.filter { it.second <= 2 }.minByOrNull { it.second }?.first
+    return "Unknown command \"$word\"." + (meant?.let { " Did you mean $it?" } ?: "") + " $HELP_HINT"
+}
+
+/** Edits (insert, delete, replace, swap two neighbours) that turn [a] into [b]. */
+private fun distance(a: String, b: String): Int {
+    val d = Array(a.length + 1) { i -> IntArray(b.length + 1) { j -> if (i == 0) j else if (j == 0) i else 0 } }
+    for (i in 1..a.length) for (j in 1..b.length) {
+        val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+        d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+        if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+    }
+    return d[a.length][b.length]
 }
 
 private fun build(folder: Path, profile: BuildProfile, share: Boolean, port: Int?) {
@@ -94,35 +137,44 @@ private fun build(folder: Path, profile: BuildProfile, share: Boolean, port: Int
         )
         profile == BuildProfile.Production -> Console.raw("\n  Upload ${built.fileName} in Google Play Console, under Test and release.")
     }
-    if (built.toString().endsWith(".apk") && share) InstallServer(built, gradle.root.fileName.toString(), choosePort(port)).run()
+    if (built.toString().endsWith(".apk") && share) InstallServer(built, gradle.root.fileName.toString(), choosePort(port, SHARE_PORTS)).run()
 }
 
 private fun start(folder: Path, port: Int, options: Options) {
     val devClient = options.devClient
     val runtime = RuntimeManifest.load(runtimeFile(), setup(folder, explicit = false))
 
-    val project = when {
-        folder.resolve(Project.FILE_NAME).exists() -> {
+    val gradleProject = !folder.resolve(Project.FILE_NAME).exists()
+    val primary = try {
+        val project = if (gradleProject) discover(folder, runtime, devClient, options.refresh) else {
             require(!devClient) { "--dev-client needs a Gradle project; ${Project.FILE_NAME} projects run in the Kotlin Go app" }
             Project.load(folder)
         }
-        else -> discover(folder, runtime, devClient, options.refresh)
-    }
-    val plugins = CompilerPlugins.locate()
-    val pluginJars = project.kotlinPlugins.map { name ->
-        plugins.forName(name) ?: fail("The project uses the Kotlin $name compiler plugin, which Kotlin Go does not have")
+        BuildTarget(project, pipeline(project, runtime))
+    } catch (e: IllegalArgumentException) {
+        fail(e.message.orEmpty())
     }
 
-    printBanner(project, port, options.qr)
-    val pipeline = BuildPipeline(
-        project,
-        runtime,
-        pluginJars,
-        ResourceCompiler(runtime, project.workDir.resolve("res")),
-        KotlinCompiler(),
-        Dexer(),
-    )
-    DevServer(project, runtime, pipeline, port).run()
+    printBanner(primary.project, port, options.qr)
+    // A Gradle project in the Kotlin Go app can also feed its development build: made from the phone,
+    // and served by this same dev server the first time it connects, with no restart.
+    val devBuilds = installFolder().resolve("devclient").takeIf { gradleProject && !devClient }
+    val forDevelopmentBuild = devBuilds?.let {
+        {
+            val project = discover(folder, runtime, devClient = true, refresh = false)
+            BuildTarget(project, pipeline(project, runtime))
+        }
+    }
+    DevServer(primary, runtime, port, devBuilds, forDevelopmentBuild).run()
+}
+
+/** How [project] is built; throws IllegalArgumentException when it needs what Kotlin Go lacks. */
+private fun pipeline(project: Project, runtime: RuntimeManifest): BuildPipeline {
+    val plugins = CompilerPlugins.locate()
+    val pluginJars = project.kotlinPlugins.map { name ->
+        requireNotNull(plugins.forName(name)) { "The project uses the Kotlin $name compiler plugin, which Kotlin Go does not have" }
+    }
+    return BuildPipeline(project, runtime, pluginJars, ResourceCompiler(runtime, project.workDir.resolve("res")), KotlinCompiler(), Dexer())
 }
 
 /** The manifest of what the Kotlin Go app carries: Gradle's run task names one, an installed dev server has its own. */
@@ -156,22 +208,19 @@ private fun setup(folder: Path, explicit: Boolean): Path {
 }
 
 /** Asks the project's Gradle what it is made of, and says what Kotlin Go will do with its libraries. */
+/** The project as Gradle describes it; throws IllegalArgumentException when Kotlin Go can't run it. */
 private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean, refresh: Boolean): Project {
     val gradle = GradleProject.find(folder)
     Console.progress("Reading the project with Gradle (${gradle.root})…")
     val description = when (val result = gradle.describe(devClient, refresh)) {
         is GradleProject.Result.Failure -> {
             Console.progress(null)
-            fail(result.message)
+            throw IllegalArgumentException(result.message)
         }
         is GradleProject.Result.Success -> result
     }
     Console.progress(null)
-    val app = try {
-        GradleApp.of(gradle.root, folder, description.modules, runtime, devClient)
-    } catch (e: IllegalArgumentException) {
-        fail(e.message.orEmpty())
-    }
+    val app = GradleApp.of(gradle.root, folder, description.modules, runtime, devClient)
     val how = if (description.cached) "build files unchanged, Gradle not needed" else "with Gradle in ${shortTime(description.time)}"
     val others = description.modules.filter { it.isApplication && it.path != app.module }.map { it.path }
     val which = if (others.isEmpty()) "" else " · runs ${app.module}, not ${others.joinToString()}"
@@ -181,18 +230,24 @@ private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean,
     return app.project
 }
 
+/** Dev servers take these ports, and `kotlingo mcp` and the phones look for them there. */
+private val DEV_PORTS = DEFAULT_PORT until DEFAULT_PORT + PORT_SEARCH
+
+/** A shared APK is served past them: a phone looking for a dev server must never reach it instead. */
+private val SHARE_PORTS = DEV_PORTS.last + 1..DEV_PORTS.last + PORT_SEARCH
+
 /**
  * Checks the port before the slow Gradle read. A port named with --port must be free; otherwise, like
- * `expo start`, the first free port from the default up is used, since another dev server often holds it.
+ * `expo start`, the first free port of [ports] is used, since another dev server often holds the first.
  */
-private fun choosePort(requested: Int?): Int {
+private fun choosePort(requested: Int?, ports: IntRange = DEV_PORTS): Int {
     if (requested != null) {
         if (!isFree(requested)) fail("Port $requested is in use by another program. Choose another with --port")
         return requested
     }
-    val port = (DEFAULT_PORT until DEFAULT_PORT + PORT_SEARCH).firstOrNull(::isFree)
-        ?: fail("Ports $DEFAULT_PORT to ${DEFAULT_PORT + PORT_SEARCH - 1} are all in use. Choose one with --port")
-    if (port != DEFAULT_PORT) Console.info("Port $DEFAULT_PORT is in use, so this project is served on $port")
+    val port = ports.firstOrNull(::isFree)
+        ?: fail("Ports ${ports.first} to ${ports.last} are all in use. Choose one with --port")
+    if (port != ports.first) Console.info("Port ${ports.first} is in use, so this is served on $port")
     return port
 }
 
@@ -203,7 +258,7 @@ private fun isFree(port: Int): Boolean =
         false
     }
 
-private enum class Command { Start, Build, Mcp, Setup }
+private enum class Command { Start, Build, Mcp, Setup, Doctor }
 
 private data class Options(
     val command: Command,
@@ -217,8 +272,9 @@ private data class Options(
 ) {
     companion object {
         fun parse(args: Array<String>): Options {
-            val command = Command.entries.firstOrNull { it.name.equals(args.firstOrNull(), ignoreCase = true) }
-                ?: throw IllegalArgumentException("Expected a command")
+            val word = args.first()
+            val command = Command.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
+                ?: throw IllegalArgumentException(unknownCommand(word))
             var rest = args.drop(1)
             val profile = if (command == Command.Build) {
                 BuildProfile.of(rest.firstOrNull().orEmpty())
@@ -277,10 +333,19 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
             if (main == null) {
                 appendLine("  No local network found: connect this PC to the phone's Wi-Fi or hotspot.")
             } else if (qr) {
-                append(TerminalQr.render(projectUrl(main.ip, port), Console.unicode))
+                // Like expo start: once the app has a development build, the code opens that.
+                val developmentLink = project.applicationId?.takeIf { hasDevelopmentBuild(project) }
+                    ?.let { "$URL_SCHEME+$it://${main.ip}:$port" }
+                append(TerminalQr.render(developmentLink ?: projectUrl(main.ip, port), Console.unicode))
                 appendLine()
-                appendLine("  Scan the code with the Kotlin Go app (or the phone's camera), or pick ${project.name}")
-                appendLine("  under \"On this network\" in the app. The phone must be on the same Wi-Fi.")
+                if (developmentLink != null) {
+                    appendLine("  Scan the code with the phone's camera: it opens ${project.name}'s development build.")
+                    appendLine("  Kotlin Go runs it too, from the links below. Type s and Enter to save the version")
+                    appendLine("  the development build runs, for when the PC is off.")
+                } else {
+                    appendLine("  Scan the code with the Kotlin Go app (or the phone's camera), or pick ${project.name}")
+                    appendLine("  under \"On this network\" in the app. The phone must be on the same Wi-Fi.")
+                }
                 appendLine()
             }
             // Addresses in one column, so the notes after them line up.
@@ -291,6 +356,14 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
         },
     )
 }
+
+/** Whether a development build of [project] was made, by `kotlingo build development` or from the phone. */
+private fun hasDevelopmentBuild(project: Project): Boolean =
+    kotlingoFolder(project.root).resolve("dist").toFile()
+        .listFiles { file -> file.name.endsWith("-${BuildProfile.Development.id}.apk") }?.isNotEmpty() == true
+
+/** The released version, like 0.2.1; null when run from source. */
+private fun kotlingoVersion(): String? = Options::class.java.`package`?.implementationVersion
 
 /** The installed dev server's folder: `bin`, `lib`, `plugins` and runtime.json are in it. */
 internal fun installFolder(): Path =

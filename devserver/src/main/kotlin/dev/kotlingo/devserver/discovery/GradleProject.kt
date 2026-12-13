@@ -74,7 +74,7 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
 
     /**
      * Builds the app for [profile] (development, preview or production) with the build init script,
-     * showing Gradle's progress as it goes. Null when the build failed; Gradle has said why.
+     * showing its steps as it goes. Null when the build failed; Gradle has said why.
      */
     fun build(profile: String, properties: Map<String, String>): Built? {
         val wrapper = root.resolve(if (isWindows) "gradlew.bat" else "gradlew")
@@ -90,7 +90,8 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
             .start()
         val markers = mutableMapOf<String, String>()
         val notes = mutableListOf<String>()
-        // Task names show progress; errors and Gradle's "What went wrong" part say why a build failed.
+        // Task names move the steps on; errors and Gradle's "What went wrong" part say why a build failed.
+        val steps = GradleSteps()
         var failing = false
         // The app's Kotlin, when it is too old to read the dev client's libraries: said once, not per library.
         var oldKotlin: String? = null
@@ -105,10 +106,13 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
                     failing = true
                     Console.raw("    $line")
                 }
-                failing || line.startsWith("> Task") || line.startsWith("e: ") || line.startsWith("BUILD") -> Console.raw("    $line")
+                line.startsWith("> Task") -> steps.task(line)
+                failing || line.startsWith("e: ") -> Console.raw("    $line")
             }
         }
-        if (process.waitFor() != 0) {
+        val succeeded = process.waitFor() == 0
+        steps.finish(succeeded)
+        if (!succeeded) {
             oldKotlin?.let {
                 Console.raw("    The app is on Kotlin $it; a development build needs Kotlin $MIN_KOTLIN_FOR_DEV_BUILDS or newer.")
                 Console.raw("    Update the Kotlin Gradle plugin in the app's build (libs.versions.toml or build.gradle.kts).")

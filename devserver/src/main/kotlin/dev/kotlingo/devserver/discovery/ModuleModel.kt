@@ -17,6 +17,12 @@ data class ModuleModel(
     val projectName: String,
     val namespace: String,
     val minSdk: Int,
+    /** The API level it compiles against; null when Gradle could not say. */
+    val compileSdk: Int? = null,
+    /** The Kotlin Gradle plugin's version, like 2.3.21; null when Gradle could not say. */
+    val kotlinVersion: String? = null,
+    /** The app's application id, `com.example.app`; null for library modules. */
+    val applicationId: String? = null,
     val projectDir: String,
     val buildDir: String,
     /** Kotlin and Java source folders, generated ones included. */

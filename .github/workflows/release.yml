@@ -1,5 +1,7 @@
 # Builds everything a Kotlin Go release ships and puts it in a draft release:
 #   - kotlin-go-<version>.apk, signed with the release key (repository secrets, see RELEASING.md)
+#   - kotlin-go-<version>-play.aab, the Google Play version (no permission to install apps), signed with
+#     the same key as Play's upload key
 #   - the kotlingo CLI, with its own Java, for Windows, macOS and Linux:
 #       Windows setup .exe and .zip, macOS .pkg (arm64, x64), Linux and macOS .tar.gz
 #   - install.sh (curl | sh) and install.ps1 (irm | iex)
@@ -52,7 +54,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :shell:assembleRelease --console=plain
+      - run: ./gradlew :shell:assembleRelease :shell:bundlePlay --console=plain
       - name: Sign with the release key
         if: env.HAS_KEY == 'true'
         env:
@@ -68,6 +70,11 @@ jobs:
             --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
             --out "dist/kotlin-go-$VERSION.apk" shell/build/outputs/apk/release/*-unsigned.apk
           "$apksigner" verify --print-certs "dist/kotlin-go-$VERSION.apk" | head -3
+          # App Bundles are signed as jars; Play signs the APKs it makes from them with its own key.
+          jarsigner -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar "dist/kotlin-go-$VERSION-play.aab" shell/build/outputs/bundle/play/*.aab "$KEY_ALIAS"
+          jarsigner -verify "dist/kotlin-go-$VERSION-play.aab" | tail -1
           rm "$RUNNER_TEMP/release.jks"
       - name: No release key
         if: env.HAS_KEY != 'true'

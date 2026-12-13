@@ -46,12 +46,26 @@ sealed interface ServerMessage {
     data object Building : ServerMessage
 
     /**
+     * The developer saved this version (`s` in kotlingo start): a development build keeps the code it
+     * runs now as the one it runs without the PC. Only development builds are sent it.
+     */
+    @Serializable
+    @SerialName("saveVersion")
+    data object SaveVersion : ServerMessage
+
+    /**
      * A new build of the app. Each part is fetched from [partPath] of its hash, unless the phone
      * already has it: editing code leaves the resources part, and its hash, unchanged.
      */
     @Serializable
     @SerialName("bundle")
-    data class BundleReady(val id: String, val parts: List<BundlePart>, val buildMillis: Long) : ServerMessage
+    data class BundleReady(
+        val id: String,
+        val parts: List<BundlePart>,
+        val buildMillis: Long,
+        /** Package prefixes the bundle's own classes win in over the shell's: libraries the app brings its own version of. */
+        val ownPackages: List<String> = emptyList(),
+    ) : ServerMessage
 
     @Serializable
     @SerialName("buildFailed")

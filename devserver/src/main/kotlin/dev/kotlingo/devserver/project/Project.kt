@@ -1,15 +1,17 @@
 package dev.kotlingo.devserver.project
 
 import dev.kotlingo.devserver.build.entryAdapterSource
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import kotlin.streams.asSequence
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** The `kotlingo.json` at the root of an app project. */
 @Serializable
@@ -26,7 +28,12 @@ private data class ProjectFile(
 )
 
 /** The project's entry function, split for code generation. */
-data class EntryFunction(val packageName: String, val functionName: String) {
+data class EntryFunction(
+    val packageName: String,
+    val functionName: String,
+    /** Name of a function next to it that creates the app's Application on a Context, when the app has one. */
+    val applicationFunction: String? = null,
+) {
     companion object {
         fun parse(qualifiedName: String): EntryFunction {
             val parts = qualifiedName.split('.')
@@ -57,7 +64,17 @@ data class ProjectResources(
 data class DevClientTarget(val compileJars: List<Path>, val rClassJar: Path, val minSdk: Int)
 
 /** Libraries a project uses beyond the shell's: compiled against, and sent to the phone as library parts. */
-data class ProjectLibraries(val compileJars: List<Path>, val runtimeJars: List<Path>) {
+data class ProjectLibraries(
+    val compileJars: List<Path>,
+    val runtimeJars: List<Path>,
+    /** `group:name` prefixes of the shell's libraries the app brings its own versions of. */
+    val replaced: List<String> = emptyList(),
+    /** Package prefixes of those libraries' code, where the app's classes win over the shell's. */
+    val ownPackages: List<String> = emptyList(),
+) {
+    /** Whether the shell's copy of the library `group:name` is left out for the app's own. */
+    fun replaces(key: String): Boolean = replaced.any(key::startsWith)
+
     companion object {
         val NONE = ProjectLibraries(emptyList(), emptyList())
     }
@@ -81,9 +98,21 @@ class Project(
     private val generators: Map<String, () -> String> = emptyMap(),
     /** Set when the code is for a development build of the app rather than the Kotlin Go app. */
     val devClient: DevClientTarget? = null,
+    /**
+     * Gradle plugins that write part of the app's code while Gradle builds it (Hilt): in the Kotlin Go app
+     * that code is missing, so when the app does not build, only a development build can run it.
+     */
+    val buildTimePlugins: List<String> = emptyList(),
+    /** The Kotlin version the app's build uses, `2.1.10`; null when unknown. */
+    val kotlinVersion: String? = null,
+    /** The app's application id, which its development build is installed as; null for kotlingo.json projects. */
+    val applicationId: String? = null,
 ) {
-    /** Where the dev server keeps generated code and build output, inside the project. */
-    val workDir: Path = root.resolve(".kotlingo")
+    /**
+     * Where the dev server keeps generated code and build output, inside the project. Code for the
+     * development build has a folder of its own: one dev server builds for both at once.
+     */
+    val workDir: Path = kotlingoFolder(root).let { if (devClient != null) it.resolve("dev-client").createDirectories() else it }
 
     fun kotlinSources(): List<Path> = sourceRoots.flatMap { root ->
         Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "kt" }.toList() }
@@ -143,3 +172,14 @@ class Project(
 }
 
 private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+/**
+ * The `.kotlingo` folder in [root], made if missing. Everything in it is made again by Kotlin Go, so
+ * it carries a .gitignore that keeps all of it out of git, the way `.gradle` is kept out.
+ */
+fun kotlingoFolder(root: Path): Path {
+    val folder = root.resolve(".kotlingo").createDirectories()
+    val ignore = folder.resolve(".gitignore")
+    if (!ignore.exists()) ignore.writeText("# Kotlin Go's build cache, made again by kotlingo start: not for git.\n*\n")
+    return folder
+}

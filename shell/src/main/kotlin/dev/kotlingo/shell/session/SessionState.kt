@@ -1,5 +1,7 @@
 package dev.kotlingo.shell.session
 
+import android.app.Application
+import android.content.Context
 import dev.kotlingo.api.KotlinGoEntry
 import dev.kotlingo.protocol.Diagnostic
 import dev.kotlingo.shell.bundle.AppResources
@@ -39,6 +41,30 @@ class RunningApp(
     val resources: AppResources?,
     val viewModels: AppViewModels,
 ) {
+    /** The app's own Application, once [startApplication] ran; null when the app has none. */
+    var application: Application? = null
+        private set
+
+    private var started = false
+
+    /**
+     * Creates and starts the app's Application on [base], once, as Android does before the first screen.
+     * What it threw, if it failed: the app cannot run then, but Kotlin Go stays up to say why.
+     */
+    fun startApplication(base: Context): Throwable? {
+        if (started) return null
+        started = true
+        return try {
+            application = entry.createApplication(base)
+            null
+        } catch (e: Exception) {
+            e
+        } catch (e: LinkageError) {
+            // UnsatisfiedLinkError, from System.loadLibrary: the app's native code is not in Kotlin Go.
+            e
+        }
+    }
+
     /** Called once another instance replaces this one, or the app is closed. */
     fun retire() {
         viewModels.clear()

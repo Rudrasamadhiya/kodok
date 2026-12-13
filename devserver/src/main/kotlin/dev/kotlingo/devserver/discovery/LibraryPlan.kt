@@ -11,6 +11,8 @@ import kotlin.io.path.readText
  *
  * - **built in**: the Kotlin Go app carries it; the app uses the Kotlin Go app's version.
  * - **sent**: plain JVM code (with its Android resources), dexed on this computer and downloaded once.
+ *   A library the shell has too is sent when it belongs to one of [OWN_VERSION_FAMILIES] and the app's
+ *   version differs from the shell's: the app then loads its own copy (see [ownPackages]).
  * - **limited**: sent too, but part of it cannot work without a build of the app itself: native code,
  *   components it declares in its manifest, or a Gradle plugin that changes code at build time.
  */
@@ -23,9 +25,17 @@ class LibraryPlan private constructor(
     val withComponents: List<String>,
     /** Libraries the project wants newer than the Kotlin Go app has: `id` → the app's version. */
     val olderInShell: Map<String, String>,
+    /** `group:name` prefixes of the shell's libraries the app's own copies replace. */
+    val replaced: List<String>,
+    /** Package prefixes of the libraries sent in place of the shell's own, as in `androidx.compose.material3.`. */
+    val ownPackages: List<String>,
 ) {
-    /** Jars the app's code compiles against beyond the shell's own. */
-    val compileJars: List<Path> get() = sent.flatMap { it.compileJars }.map(::Path)
+    /**
+     * Jars the app's code compiles against beyond the shell's own. A library only needed at run time
+     * (play-services-basement) has no compile jar, but its classes can be supertypes of ones the app
+     * uses (GeofencingRequest), so its runtime jar stands in.
+     */
+    val compileJars: List<Path> get() = sent.flatMap { it.compileJars.ifEmpty { it.jars } }.distinct().map(::Path)
 
     /** Jars dexed into the library parts. */
     val runtimeJars: List<Path> get() = sent.flatMap { it.jars }.map(::Path)
@@ -67,8 +77,16 @@ class LibraryPlan private constructor(
         private val EMPTY_ARTIFACTS = setOf("org.jetbrains.kotlin:kotlin-stdlib-jdk7", "org.jetbrains.kotlin:kotlin-stdlib-jdk8")
 
         fun of(app: ModuleModel, runtime: RuntimeManifest): LibraryPlan {
-            val shell = runtime.components.associate { it.substringBeforeLast(':') to it.substringAfterLast(':') }
-            val (builtIn, sent) = app.libraries.partition { it.key in shell }
+            val shell = runtime.components.associate { sameLibrary(it.substringBeforeLast(':')) to it.substringAfterLast(':') }
+            // A family where any version differs comes from the app as a whole: its parts only fit each other.
+            val own = OWN_VERSION_FAMILIES.filter { family ->
+                app.libraries.any { library ->
+                    family.has(library.key) && shell[sameLibrary(library.key)]?.let { featureVersion(it) != featureVersion(library.version) } == true
+                }
+            }
+            val (builtIn, sent) = app.libraries.partition { library ->
+                sameLibrary(library.key) in shell && own.none { it.has(library.key) }
+            }
             val withComponents = mutableListOf<String>()
             val limits = buildMap {
                 app.buildTimePlugins.forEach { put(it, "changes the app's code while Gradle builds it; that code is missing in Kotlin Go") }
@@ -81,11 +99,38 @@ class LibraryPlan private constructor(
                 }
             }
             val older = builtIn.filterNot { it.key in EMPTY_ARTIFACTS }.mapNotNull { library ->
-                val shellVersion = shell.getValue(library.key)
+                val shellVersion = shell.getValue(sameLibrary(library.key))
                 library.id.takeIf { isNewer(library.version, shellVersion) }?.let { it to shellVersion }
             }.toMap()
-            return LibraryPlan(builtIn, sent, limits, withComponents, older)
+            return LibraryPlan(builtIn, sent, limits, withComponents, older, own.flatMap { it.members }, own.flatMap { it.packages })
         }
+
+        /** Libraries, by `group:name` prefix, that come as a whole, and the packages of their code. */
+        private class Family(val members: List<String>, val packages: List<String>) {
+            fun has(key: String) = members.any(key::startsWith)
+        }
+
+        /**
+         * Libraries an app may bring its own version of, when it differs from the shell's. Their API
+         * changes between versions (Material 3 renames MenuAnchorType, OkHttp 5 makes bodies non-null),
+         * so an app compiles only against the one it was written for. Only the app's code uses them,
+         * never Kotlin Go's around it, so two versions load side by side. A family holds every built-in
+         * library that hands the app its types: Coil's OkHttp fetcher takes the app's OkHttpClient.
+         */
+        private val OWN_VERSION_FAMILIES = listOf(
+            Family(listOf("androidx.compose.material3"), listOf("androidx.compose.material3.")),
+            Family(listOf("com.squareup.okhttp3:", "io.coil-kt.coil3:coil-network-okhttp"), listOf("okhttp3.", "coil3.network.okhttp.")),
+        )
+
+        /** `1.3` of `1.3.1`: patch releases do not change the API. */
+        private fun featureVersion(version: String): String = version.split('.').take(2).joinToString(".")
+
+        /**
+         * One name for a library across its artifacts: Navigation 2.8 is `navigation-common`, 2.9 and
+         * later (Kotlin Multiplatform) `navigation-common-android`. Both are the same classes, and two
+         * copies cannot be dexed together.
+         */
+        internal fun sameLibrary(key: String): String = key.removeSuffix("-android").removeSuffix("-jvm")
 
         /** Whether version [a] is newer than [b], comparing numeric parts (1.10.0 > 1.9.2). */
         internal fun isNewer(a: String, b: String): Boolean {

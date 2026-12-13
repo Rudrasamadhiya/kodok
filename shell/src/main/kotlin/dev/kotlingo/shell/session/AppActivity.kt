@@ -9,10 +9,10 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
-import dev.kotlingo.client.ShakeDetector
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,10 +23,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.kotlingo.client.ServerAddress
+import dev.kotlingo.client.ShakeDetector
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.home.HomeActivity
-import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.ui.ShellTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -47,9 +49,14 @@ class AppActivity : ComponentActivity() {
     }
 
     private var menuOpen by mutableStateOf(false)
+    /** The build sheet open, development or preview; null when none is. */
+    private var buildSheet by mutableStateOf<PhoneBuild?>(null)
 
     /** On Android 8.1 to 10: the shell's and the loaded app's resources together, given out as this activity's. */
     private var combinedResources: Resources? = null
+
+    /** The app on screen, whose own Application this activity gives out as the application context. */
+    private var shown: RunningApp? = null
     private lateinit var shake: ShakeDetector
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,21 +79,41 @@ class AppActivity : ComponentActivity() {
 
         setContent {
             val session by viewModel.session.collectAsStateWithLifecycle()
+            val shellSettings = (application as KotlinGoApplication).settings
+            val settings by shellSettings.settings.collectAsStateWithLifecycle()
+            // The first app ever loaded opens the menu once, so the developer knows it is there.
+            LaunchedEffect(session.app != null) {
+                if (session.app != null && !settings.menuIntroduced) {
+                    menuOpen = true
+                    shellSettings.update { it.copy(menuIntroduced = true) }
+                }
+            }
+            // Before the app's content composes and asks for it.
+            shown = session.app
             SessionScreen(
                 session = session,
                 onOpenMenu = { menuOpen = true },
+                onReload = viewModel::reload,
+                toolsButton = settings.toolsButton,
                 onRetry = viewModel::reconnectNow,
                 onDismissProblem = viewModel::dismissProblem,
                 onClose = ::finishAndRemoveTask,
+                onDevelopmentBuild = { buildSheet = PhoneBuild.Development },
             )
+            buildSheet?.let { build ->
+                ShellTheme { BuildSheet(session.server, build, session.title, onDismiss = { buildSheet = null }) }
+            }
             if (menuOpen) {
                 ShellTheme {
                     DevMenu(
                         session = session,
+                        settings = settings,
+                        onSettings = shellSettings::update,
                         onDismiss = { menuOpen = false },
                         onReload = { menuOpen = false; viewModel.reload() },
                         onReconnect = { menuOpen = false; viewModel.reconnectNow() },
                         onGoHome = { menuOpen = false; startActivity(HomeActivity.intent(this)) },
+                        onBuild = { build -> menuOpen = false; buildSheet = build },
                         onClose = ::finishAndRemoveTask,
                     )
                 }
@@ -128,6 +155,9 @@ class AppActivity : ComponentActivity() {
     override fun getResources(): Resources = combinedResources ?: super.getResources()
 
     override fun getAssets(): AssetManager = combinedResources?.assets ?: super.getAssets()
+
+    // The app's code and its libraries reach the app's Application through here, as on a device.
+    override fun getApplicationContext(): Context = shown?.application ?: super.getApplicationContext()
 
     /** The name Recents shows for this task. */
     private fun setTaskLabel(label: String) {

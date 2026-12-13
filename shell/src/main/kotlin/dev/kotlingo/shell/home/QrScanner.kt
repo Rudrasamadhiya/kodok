@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +39,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,15 +54,16 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import dev.kotlingo.protocol.URL_SCHEME
 import dev.kotlingo.client.ServerAddress
-import kotlinx.coroutines.awaitCancellation
+import dev.kotlingo.protocol.URL_SCHEME
 import java.util.concurrent.Executors
+import kotlinx.coroutines.awaitCancellation
 
 /**
- * Full-screen camera that reads the QR code `kotlingo start` prints, and hands back the server in it.
- * Codes that are not Kotlin Go links are ignored.
+ * A sheet over the lower half of the screen with the camera, reading the QR code `kotlingo start`
+ * prints; it hands back the server in it. Codes that are not Kotlin Go links are ignored.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrScanner(onFound: (ServerAddress) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -67,33 +73,45 @@ fun QrScanner(onFound: (ServerAddress) -> Unit, onClose: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
     LaunchedEffect(Unit) { if (!permitted) ask.launch(Manifest.permission.CAMERA) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (permitted) {
-            Camera(onFound)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Scan QR code", style = MaterialTheme.typography.titleLarge)
             Box(
                 Modifier
-                    .align(Alignment.Center)
-                    .size(260.dp)
-                    .border(BorderStroke(3.dp, Color.White.copy(alpha = 0.9f)), RoundedCornerShape(28.dp)),
-            )
-        }
-        Column(
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+                    .fillMaxWidth()
+                    .height((LocalConfiguration.current.screenHeightDp * VIEWFINDER_SHARE).dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (permitted) {
+                    Camera(onFound)
+                    Box(
+                        Modifier
+                            .size(200.dp)
+                            .border(BorderStroke(3.dp, Color.White.copy(alpha = 0.9f)), RoundedCornerShape(24.dp)),
+                    )
+                } else {
+                    Button(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+                }
+            }
             Text(
                 if (permitted) "Point at the QR code in the terminal running kotlingo start"
                 else "Kotlin Go needs the camera to scan the dev server's QR code.",
-                color = Color.White,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            if (!permitted) Button(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
-            FilledTonalButton(onClick = onClose) { Text("Cancel") }
         }
     }
 }
+
+/** How much of the screen's height the camera takes, so the sheet covers about half of it. */
+private const val VIEWFINDER_SHARE = 0.4f
 
 @Composable
 private fun Camera(onFound: (ServerAddress) -> Unit) {

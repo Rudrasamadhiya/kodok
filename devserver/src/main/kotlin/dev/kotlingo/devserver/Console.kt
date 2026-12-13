@@ -115,7 +115,7 @@ object Console {
     private fun plain(text: String): String =
         if (unicode) text else ASCII.entries.fold(text) { result, (from, to) -> result.replace(from, to) }
 
-    private val ASCII = mapOf("·" to "-", "…" to "...", "→" to "->", "—" to "-", "‘" to "'", "’" to "'", "“" to "\"", "”" to "\"")
+    private val ASCII = mapOf("·" to "-", "…" to "...", "→" to "->", "—" to "-", "‘" to "'", "’" to "'", "“" to "\"", "”" to "\"", "▰" to "#", "▱" to "-", "✓" to "ok", "✗" to "X")
 }
 
 /** A duration the way the terminal shows it: "40 ms", "7.2 s". */

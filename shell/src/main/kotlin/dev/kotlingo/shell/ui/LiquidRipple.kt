@@ -71,6 +71,8 @@ fun <T : Any> LiquidRipple(
         if (drop == null) return@LaunchedEffect
         // Two frames, so the content the drop brought (a new build, a new project) is drawn first.
         repeat(2) { withFrameNanos { } }
+        // Nothing drawn yet (the screen not laid out, or leaving): no wave, as there is nothing to move.
+        if (layer.size.width <= 0 || layer.size.height <= 0) return@LaunchedEffect onSettled(drop)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) still = layer.toImageBitmap()
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         running = true

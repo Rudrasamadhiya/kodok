@@ -17,9 +17,10 @@ android {
         applicationId = "dev.kotlingo.shell"
         minSdk = libs.versions.shellMinSdk.get().toInt()
         targetSdk = libs.versions.shellTargetSdk.get().toInt()
-        versionCode = 2
         // One version for the app and the CLI, in gradle/libs.versions.toml; release tags must match it.
         versionName = libs.versions.kotlingo.get()
+        // Grows with every version, as Google Play needs: 0.3.0 is 300, 1.2.3 is 10203.
+        versionCode = versionName!!.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
 
     buildTypes {
@@ -27,6 +28,11 @@ android {
             // Loaded apps may call any class of the runtime below, so nothing can be shrunk away.
             isMinifyEnabled = false
             // Unsigned here: the release workflow signs it with the release key (see RELEASING.md).
+        }
+        // For Google Play: the release, without the permission to install apps (src/play).
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
         }
     }
 
@@ -86,6 +92,8 @@ dependencies {
 abstract class KotlinGoRuntimeTask : DefaultTask() {
     @get:Input abstract val componentIds: ListProperty<String>
     @get:Input abstract val minSdk: Property<Int>
+    /** Each library jar's `group:name:version`, by the jar's path. */
+    @get:Input abstract val libraryComponents: MapProperty<String, String>
 
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val libraries: ConfigurableFileCollection
@@ -115,11 +123,14 @@ abstract class KotlinGoRuntimeTask : DefaultTask() {
         out.deleteRecursively()
         val libsDir = out.resolve(RUNTIME_LIBS).apply { mkdirs() }
         // Many jars share a file name (classes.jar, api.jar), so each copy is named by its content.
-        val libraryPaths = libraries.files.map { jar ->
+        val copies = libraries.files.associateWith { jar ->
             val name = "${sha256(jar.readBytes()).take(10)}-${jar.name}"
             jar.copyTo(libsDir.resolve(name), overwrite = true)
             "$RUNTIME_LIBS/$name"
-        }.sorted()
+        }
+        val libraryPaths = copies.values.sorted()
+        val components = libraryComponents.get()
+        val jarComponents = copies.mapNotNull { (jar, path) -> components[jar.absolutePath]?.let { path to it } }.toMap().toSortedMap()
 
         val sdk = sdkDirectory.get().asFile
         fun inSdk(file: File): String {
@@ -132,6 +143,8 @@ abstract class KotlinGoRuntimeTask : DefaultTask() {
             "minSdk" to minSdk.get(),
             "bootClasspath" to bootClasspath.files.map(::inSdk),
             "libraries" to libraryPaths,
+            // Which library each jar is, so an app that brings its own version of one can leave the shell's out.
+            "libraryComponents" to jarComponents,
             // group:name:version of every library above: what a project needs beyond them is sent to the phone.
             "components" to componentIds.get(),
             // Without .exe: the dev server adds it on Windows.
@@ -168,6 +181,9 @@ androidComponents {
         val runtimeJars = classesJars("RuntimeClasspath")
         val runtimeTask = tasks.register<KotlinGoRuntimeTask>("kotlinGo${variant.name.replaceFirstChar(Char::uppercase)}Runtime") {
             libraries.from(compileJars.map { it.artifactFiles })
+            libraryComponents.set(compileJars.map { jars ->
+                jars.artifacts.associate { it.file.absolutePath to it.id.componentIdentifier.displayName }
+            })
             componentIds.set(runtimeJars.flatMap { it.resolvedArtifacts }.map { artifacts ->
                 artifacts.map { it.id.componentIdentifier.displayName }.distinct().sorted()
             })

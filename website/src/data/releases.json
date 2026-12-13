@@ -2,6 +2,23 @@
   "repository": "Rudrasamadhiya/kotlin-go",
   "releases": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-13",
+      "sdk": 1,
+      "published": false,
+      "minAndroid": "8.1 (API 27)",
+      "notes": [
+        "Development builds from the phone: in Kotlin Go's menu, \"Install as a development build\" has the PC build the app's own APK with Gradle, and the phone installs it. One `kotlingo start` now serves Kotlin Go and the development build at once, with no restart and no `--dev-client`.",
+        "Development builds work like Expo's: they open on a launcher in Kotlin Go's look until they run the dev server's code, find this app's servers on the Wi-Fi, take a link or the terminal's QR code, and only connect to their own app's server (another app's server sends you to Kotlin Go instead).",
+        "Save a version: from the development build's tools menu, or `s` + Enter in `kotlingo start`. The build keeps that code and runs it with no PC, picked from the launcher.",
+        "Preview builds from the phone: the app as it will ship, made on the PC from Kotlin Go's menu, then installed, shared as an APK (WhatsApp, Drive, Nearby Share) or downloaded.",
+        "Kotlin Go's tools: a developer menu laid out like Expo Go's (reload, go home, tools, connection, system info), a glass tools pill over the open app, and the development build has the same pill.",
+        "More apps run in Kotlin Go: apps with their own Material 3 or OkHttp versions bring them along, apps on older Kotlin keep their language rules, and an app that can't start (native code) says why and offers a development build.",
+        "Kotlin Go's icon follows what it is doing: building, failed, or running an app; light and dark.",
+        "A Google Play version of Kotlin Go, which installs builds through the phone's browser."
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-13",
       "sdk": 1,

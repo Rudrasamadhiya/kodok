@@ -27,11 +27,17 @@ data class RuntimeManifest(
     val aapt2: String,
     /** `group:name:version` of the libraries the shell carries. */
     val components: List<String> = emptyList(),
+    /** Each entry of [libraries]: the `group:name:version` it belongs to. */
+    val libraryComponents: Map<String, String> = emptyMap(),
     @Transient private val sdk: Path = Path(""),
     @Transient private val home: Path = Path(""),
 ) {
     val bootClasspathFiles: List<Path> get() = bootClasspath.map(sdk::resolve)
     val libraryFiles: List<Path> get() = libraries.map(home::resolve)
+
+    /** [libraryFiles], without the jars of the libraries whose `group:name` [leftOut] says. */
+    fun libraryFiles(leftOut: (String) -> Boolean): List<Path> =
+        libraries.filterNot { jar -> libraryComponents[jar]?.substringBeforeLast(':')?.let(leftOut) == true }.map(home::resolve)
     val androidJar: Path get() = bootClasspathFiles.first { it.fileName.toString() == "android.jar" }
     val aapt2File: Path get() = sdk.resolve(executable(aapt2))
 

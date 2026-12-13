@@ -1,6 +1,7 @@
 package dev.kotlingo.client
 
 import dev.kotlingo.protocol.DEFAULT_PORT
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.protocol.ICON_PATH
 import dev.kotlingo.protocol.INFO_PATH
 import dev.kotlingo.protocol.URL_SCHEME
@@ -22,6 +23,8 @@ class ServerAddress private constructor(private val base: HttpUrl) {
 
     val infoUrl: HttpUrl get() = base.resolve(INFO_PATH)!!
     val iconUrl: HttpUrl get() = base.resolve(ICON_PATH)!!
+    fun buildUrl(build: PhoneBuild): HttpUrl = base.resolve(build.path)!!
+    fun buildApkUrl(build: PhoneBuild): HttpUrl = base.resolve(build.apkPath)!!
 
     /** The link the dev server prints and puts in its QR code. */
     val link: String get() = projectUrl(base.host, base.port)
@@ -37,7 +40,9 @@ class ServerAddress private constructor(private val base: HttpUrl) {
             val text = input.trim()
             if (text.isEmpty()) return null
             val http = when {
-                text.startsWith("$URL_SCHEME://", ignoreCase = true) -> "http://" + text.substringAfter("://")
+                // kotlingo:// for Kotlin Go; kotlingo+<application id>:// for that app's development build.
+                text.startsWith("$URL_SCHEME://", ignoreCase = true) || text.startsWith("$URL_SCHEME+", ignoreCase = true) ->
+                    "http://" + text.substringAfter("://")
                 "://" in text -> text
                 else -> "http://$text"
             }

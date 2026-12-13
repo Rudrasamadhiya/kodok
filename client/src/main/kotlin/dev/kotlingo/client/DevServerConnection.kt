@@ -14,6 +14,9 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import kotlin.math.min
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -74,7 +77,16 @@ class DevServerConnection(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                trySend(ConnectionEvent.Lost(t.message ?: t.javaClass.simpleName))
+                // Something answered, but not a dev server: another program, or kotlingo sharing an APK.
+                val reason = if (response != null) {
+                    "Something other than kotlingo start answers there (HTTP ${response.code}). " +
+                        "Use the link kotlingo start prints."
+                } else if (t is ConnectException || t is SocketTimeoutException || t is NoRouteToHostException) {
+                    "Nothing answers there. Is kotlingo start running, with the PC on this Wi-Fi?"
+                } else {
+                    t.message ?: t.javaClass.simpleName
+                }
+                trySend(ConnectionEvent.Lost(reason))
                 channel.close()
             }
         })

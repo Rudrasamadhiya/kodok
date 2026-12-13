@@ -20,6 +20,10 @@ data class Settings(
      * needs no USB or wireless debugging, only the same Wi-Fi as the PC.
      */
     val developerConnections: Boolean = false,
+    /** A small button over an open app that opens the developer menu. */
+    val toolsButton: Boolean = true,
+    /** Whether the developer menu opened on its own once, the first time an app loaded, to show it exists. */
+    val menuIntroduced: Boolean = false,
 )
 
 class ShellSettings(private val preferences: SharedPreferences) {
@@ -35,6 +39,8 @@ class ShellSettings(private val preferences: SharedPreferences) {
             .putString(THEME, now.theme.name)
             .putBoolean(SHAKE, now.shakeForMenu)
             .putBoolean(DEVELOPER, now.developerConnections)
+            .putBoolean(TOOLS_BUTTON, now.toolsButton)
+            .putBoolean(MENU_INTRODUCED, now.menuIntroduced)
             .apply()
     }
 
@@ -43,6 +49,8 @@ class ShellSettings(private val preferences: SharedPreferences) {
         theme = ThemeMode.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: ThemeMode.System,
         shakeForMenu = preferences.getBoolean(SHAKE, true),
         developerConnections = preferences.getBoolean(DEVELOPER, false),
+        toolsButton = preferences.getBoolean(TOOLS_BUTTON, true),
+        menuIntroduced = preferences.getBoolean(MENU_INTRODUCED, false),
     )
 
     private companion object {
@@ -50,5 +58,7 @@ class ShellSettings(private val preferences: SharedPreferences) {
         const val THEME = "theme"
         const val SHAKE = "shakeForMenu"
         const val DEVELOPER = "developerConnections"
+        const val TOOLS_BUTTON = "toolsButton"
+        const val MENU_INTRODUCED = "menuIntroduced"
     }
 }
