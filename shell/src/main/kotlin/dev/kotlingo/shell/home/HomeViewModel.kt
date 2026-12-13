@@ -31,11 +31,11 @@ data class HomeState(
     val addressError: String? = null,
     /** Stack trace of a crash from the previous run, until dismissed. */
     val lastCrash: String? = null,
-    /** Links of the nearby servers already offered (opened or put away), so each is offered once. */
-    val offered: Set<String> = emptySet(),
+    /** Links of the nearby servers already announced (rippled or opened), so each is announced once. */
+    val announced: Set<String> = emptySet(),
 ) {
-    /** A dev server that appeared on this Wi-Fi and was not offered yet: shown in the nearby sheet. */
-    val arrival: FoundServer? get() = nearby.firstOrNull { it.server.link !in offered }
+    /** A dev server that appeared on this Wi-Fi and was not announced yet: the home screen ripples for it. */
+    val arrival: FoundServer? get() = nearby.firstOrNull { it.server.link !in announced }
 
     val sdk: Int get() = KOTLINGO_SDK
 }
@@ -67,14 +67,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return server
     }
 
-    /** Records that [server] is being opened, so it leads the recent list and is not offered again. */
+    /** Records that [server] is being opened, so it leads the recent list and is not announced again. */
     fun opened(server: ServerAddress) {
         app.projects.opened(server)
-        putAway(server)
+        rippled(server)
     }
 
-    /** The nearby sheet is closed without opening [server]; it stays under On this network. */
-    fun putAway(server: ServerAddress) = form.update { it.copy(offered = it.offered + server.link) }
+    /** The home screen has rippled for [server]; it stays under On this network. */
+    fun rippled(server: ServerAddress) = form.update { it.copy(announced = it.announced + server.link) }
 
     fun forget(server: ServerAddress) = app.projects.forget(server)
 

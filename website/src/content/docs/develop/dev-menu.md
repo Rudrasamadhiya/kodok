@@ -5,8 +5,8 @@ sidebar:
   order: 3
 ---
 
-While your app is open in Kotlin Go, **shake the phone** to open the developer menu. While an update is on
-its way, tapping its card opens the menu too.
+While your app is open in Kotlin Go, **shake the phone** or **tap the status pill** at the top to open the
+developer menu.
 
 | Action | What it does |
 |---|---|
@@ -14,16 +14,15 @@ its way, tapping its card opens the menu too.
 | **Go home** | Back to Kotlin Go's Projects screen. The dev server keeps running. |
 | **Reconnect now** | Skips the wait after the dev server went away. |
 
-Turn shaking off in **Profile → Settings → Shake for developer menu**; tapping the update card still works.
+Turn shaking off in **Profile → Settings → Shake for developer menu**; the status pill still works.
 
-## Updates
+## The status pill
 
-When you save, your app goes out of focus behind a glass card with its icon and three steps:
-**Reconnect** (when the dev server could not be reached for a few seconds), **Build** while the save compiles,
-and **Update** when the new build is in. Then the card opens from the middle onto your updated app. On
-Android 12 and newer the app behind it is blurred; on older phones the glass is frosted instead.
+A small pill at the top says what is happening: **Building…** while a save compiles,
+**Reconnecting…** when the dev server cannot be reached. It disappears when all is well.
 
-If the dev server turns the phone away (another Kotlin Go version, for example), a pill at the top says why.
+When the new build is in, it lands like a drop at the camera: a wave runs across your app from the top,
+bending it as it passes, and leaves your change behind.
 
 ## Errors
 

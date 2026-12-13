@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,29 +13,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import dev.kotlingo.shell.ui.BlursBehind
+import dev.kotlingo.shell.ui.LiquidRipple
 import dev.kotlingo.shell.ui.ProjectLoader
 import dev.kotlingo.shell.ui.ShellTheme
 import kotlinx.coroutines.delay
@@ -56,19 +55,16 @@ fun SessionScreen(
 
     Box(Modifier.fillMaxSize()) {
         val app = session.app
-        val step = updateStep(session)
         if (app != null) {
-            // Behind the update veil the app goes out of focus (where Android can blur, from 12 on).
-            val focus by animateDpAsState(if (step != null && BlursBehind) 20.dp else 0.dp, tween(300), label = "focus")
-            Box(Modifier.blur(focus)) { AppHost(app) }
+            // Each new build lands as a drop at the camera, and the wave carries it across the screen.
+            LiquidRipple(app.bundleId) { AppHost(app) }
         } else {
             ShellTheme { WaitingScreen(session, onRetry, onClose) }
         }
 
         ShellTheme {
             if (app != null) {
-                UpdateVeil(step, session, onOpenMenu)
-                RejectedPill(session.link, onOpenMenu, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
+                StatusPill(session, onOpenMenu, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
             }
             session.problem?.let { problem ->
                 ProblemPanel(problem, onDismissProblem, Modifier.align(Alignment.BottomCenter))
@@ -103,15 +99,12 @@ private fun WaitingScreen(session: Session, onRetry: () -> Unit, onClose: () -> 
     }
 }
 
-/**
- * What the update veil shows over the running app: Reconnecting (once the link has been down a few
- * seconds: a server restart or a network hiccup is not worth it), Building, and Updated for a moment
- * after a new build is in. Null while the app just runs.
- */
+/** Says what the shell is doing over the app; tapping it opens the dev menu. */
 @Composable
-private fun updateStep(session: Session): UpdateStep? {
+private fun StatusPill(session: Session, onOpenMenu: () -> Unit, modifier: Modifier) {
     val link = session.link
     val reconnecting = link is Link.Reconnecting || link is Link.Connecting
+    // A link that comes back within moments (a server restart, a network hiccup) is not worth a flash.
     var reconnectingShown by remember(reconnecting) { mutableStateOf(false) }
     if (reconnecting) {
         LaunchedEffect(Unit) {
@@ -119,27 +112,13 @@ private fun updateStep(session: Session): UpdateStep? {
             reconnectingShown = true
         }
     }
-    // The build the developer has seen; a newer one is Updated until it has been shown a moment.
-    val bundle = session.app?.bundleId
-    var seen by remember { mutableStateOf(bundle) }
-    val updated = bundle != null && seen != null && bundle != seen
-    LaunchedEffect(bundle) {
-        if (updated) delay(UPDATED_MILLIS)
-        seen = bundle ?: seen
-    }
-    return when {
-        session.app == null || link is Link.Rejected -> null
-        updated -> UpdateStep.Updated
-        reconnecting && reconnectingShown -> UpdateStep.Reconnecting
-        session.building -> UpdateStep.Building
+    val text = when {
+        link is Link.Rejected -> link.reason
+        reconnecting -> "Reconnecting… tap for options".takeIf { reconnectingShown }
+        session.building -> "Building…"
         else -> null
     }
-}
-
-/** Says why the server turned this phone away; tapping it opens the dev menu. */
-@Composable
-private fun RejectedPill(link: Link, onOpenMenu: () -> Unit, modifier: Modifier) {
-    AnimatedVisibility(visible = link is Link.Rejected, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = text != null, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
         Surface(
             onClick = onOpenMenu,
             shape = RoundedCornerShape(50),
@@ -147,11 +126,20 @@ private fun RejectedPill(link: Link, onOpenMenu: () -> Unit, modifier: Modifier)
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             shadowElevation = 4.dp,
         ) {
-            Text(
-                (link as? Link.Rejected)?.reason.orEmpty(),
-                style = MaterialTheme.typography.labelLarge,
+            Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (link !is Link.Rejected) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                }
+                Text(text.orEmpty(), style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -192,4 +180,3 @@ private fun ProblemPanel(problem: Problem, onDismiss: () -> Unit, modifier: Modi
 }
 
 private const val RECONNECT_GRACE_MILLIS = 3_000L
-private const val UPDATED_MILLIS = 900L
