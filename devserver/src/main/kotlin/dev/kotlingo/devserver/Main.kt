@@ -20,6 +20,7 @@ import dev.kotlingo.devserver.release.InstallServer
 import dev.kotlingo.devserver.server.BuildTarget
 import dev.kotlingo.devserver.server.DevServer
 import dev.kotlingo.devserver.server.TerminalQr
+import dev.kotlingo.devserver.server.activeFirewall
 import dev.kotlingo.devserver.server.lanAddresses
 import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.protocol.DEFAULT_PORT
@@ -30,6 +31,7 @@ import dev.kotlingo.protocol.projectUrl
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.nio.file.AccessDeniedException
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.absolute
@@ -91,8 +93,19 @@ fun main(args: Array<String>) {
         }
     } catch (e: IllegalArgumentException) {
         fail(e.message ?: "Invalid project")
+    } catch (e: AccessDeniedException) {
+        fail(cannotWrite(e.file, folder))
     }
 }
+
+/**
+ * Most often a project an AI agent or a `sudo` command ran in: what they made belongs to root, and the
+ * user's own kotlingo and Gradle cannot write there.
+ */
+private fun cannotWrite(file: String, folder: Path): String =
+    if (System.getProperty("os.name").startsWith("Windows")) "Cannot write $file: another program may have it open, or it is read-only."
+    else "Cannot write $file: it belongs to another user, most often because kotlingo, Gradle or an AI agent ran with sudo.\n" +
+        "Make the project yours again, then run this again:\n  sudo chown -R ${System.getProperty("user.name")} \"$folder\""
 
 /**
  * Checked before the SDK: in a folder with no project, the SDK is not what is wrong, and installing
@@ -353,6 +366,11 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
                 (projectUrl("localhost", port) to "over USB, after: adb reverse tcp:$port tcp:$port")
             val width = rows.maxOf { it.first.length }
             rows.forEach { (url, note) -> appendLine("    ${url.padEnd(width)}   $note") }
+            if (main != null) activeFirewall(DEV_PORTS)?.let {
+                appendLine()
+                appendLine("  ${it.name} is on and turns the phone away over Wi-Fi (USB still works). To let it in:")
+                appendLine("    ${it.allow}")
+            }
         },
     )
 }

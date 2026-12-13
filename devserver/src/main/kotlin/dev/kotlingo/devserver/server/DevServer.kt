@@ -193,7 +193,7 @@ class DevServer(
             null
         }
         if (lock == null) {
-            Console.error("kotlingo start is already running for ${project.name}, in another terminal. Use that one, or stop it first.")
+            Console.error("kotlingo start is already running for ${project.name}: in another terminal, or one an AI agent started. Use that one, or stop it first.")
             exitProcess(1)
         }
         projectLock = lock

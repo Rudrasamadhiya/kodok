@@ -2,6 +2,19 @@
   "repository": "Rudrasamadhiya/kotlin-go",
   "releases": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-13",
+      "sdk": 1,
+      "published": false,
+      "minAndroid": "8.1 (API 27)",
+      "notes": [
+        "Wi-Fi on Linux: the QR code no longer carries Docker's, a virtual machine's or a VPN's address, which a phone can't reach; Wi-Fi and Ethernet come first, as on Windows.",
+        "`kotlingo start` and `kotlingo doctor` say when firewalld or ufw is on and blocks the phone over Wi-Fi, with the command that lets it in.",
+        "The Linux and macOS installer puts `kotlingo` on PATH for the fish shell too (CachyOS, Garuda).",
+        "A project that root owns, after `sudo` or an AI agent with sudo, gets the `chown` that gives it back instead of a crash."
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-13",
       "sdk": 1,

@@ -243,9 +243,15 @@ case ":$PATH:" in
     ;;
   *)
     profile="$HOME/.profile"
+    path_line='export PATH="$HOME/.local/bin:$PATH"'
     case "${SHELL:-}" in
       */zsh) profile="$HOME/.zshrc" ;;
       */bash) profile="$HOME/.bashrc" ;;
+      # fish (CachyOS's and Garuda's own shell) reads neither ~/.profile nor export lines.
+      */fish)
+        profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/kotlingo.fish"
+        path_line='contains $HOME/.local/bin $PATH; or set -gx PATH $HOME/.local/bin $PATH'
+        ;;
     esac
     pretty_profile=$(printf '%s' "$profile" | sed "s#^$HOME#~#")
     if [ -n "${KOTLINGO_NO_MODIFY_PATH:-}" ]; then
@@ -256,7 +262,8 @@ case ":$PATH:" in
       path_summary="$green$ok$reset kotlingo is on your PATH (from $pretty_profile)"
       new_terminal=1
     else
-      printf '\n# Added by the kotlingo installer\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$profile"
+      mkdir -p "$(dirname "$profile")"
+      printf '\n# Added by the kotlingo installer\n%s\n' "$path_line" >> "$profile"
       done_step "Added kotlingo to your PATH" "(in $pretty_profile)"
       path_summary="$green$ok$reset Added to your PATH (in $pretty_profile)"
       new_terminal=1
