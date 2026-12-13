@@ -72,7 +72,7 @@ See [The Android SDK](/kotlin-go/get-started/install-cli/#the-android-sdk).
 
 ## kotlingo --version
 
-Prints the installed version, such as `kotlingo 0.2.0`. `kotlingo version` and `-v` do the same.
+Prints the installed version, such as `kotlingo 0.2.1`. `kotlingo version` and `-v` do the same.
 
 ## Environment
 
