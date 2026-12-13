@@ -27,4 +27,4 @@ Kotlin Go opens `kotlingo://host:port` links from anywhere: the camera app, a br
 
 ## Inside a project
 
-The [update card](/kotlin-go/develop/dev-menu/#updates) on every save, and the [dev menu](/kotlin-go/develop/dev-menu/) on shake.
+A status pill at the top, and the [dev menu](/kotlin-go/develop/dev-menu/) on shake.
