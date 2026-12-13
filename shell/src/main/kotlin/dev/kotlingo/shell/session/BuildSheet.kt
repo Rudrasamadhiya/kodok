@@ -25,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.protocol.DevBuildStatus.State
 import dev.kotlingo.protocol.PhoneBuild
@@ -38,7 +40,8 @@ private sealed interface Step {
     data object Checking : Step
     data object NotMade : Step
     data object Building : Step
-    data class Ready(val megabytes: Long) : Step
+    /** [note] says why it is back here, when an install did not happen. */
+    data class Ready(val megabytes: Long, val note: String? = null) : Step
     data class Downloading(val share: Float) : Step
     data object Installing : Step
     /** Given to the browser to download and install: Kotlin Go from Google Play can't install apps. */
@@ -134,6 +137,19 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
         }
     }
 
+    // Android 9 says nothing when its install screen is closed without installing: back in Kotlin Go
+    // with no answer after a while, the install didn't happen. A late answer still shows Installed.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (step == Step.Installing) scope.launch {
+            delay(NO_INSTALL_AFTER_MILLIS)
+            if (step == Step.Installing) {
+                // The size again from the PC; unknown (0) if it can't be reached now.
+                val megabytes = runCatching { installer.status().bytes / 1024 / 1024 }.getOrDefault(0L)
+                step = Step.Ready(megabytes, "Not installed: Android's install screen was closed. Tap Install to try again.")
+            }
+        }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
@@ -162,6 +178,7 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
                     )
                 }
                 is Step.Ready -> {
+                    now.note?.let { Note(it) }
                     Button(onClick = { install() }, modifier = Modifier.fillMaxWidth()) { Text("Install (${now.megabytes} MB)") }
                     if (!development) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -220,3 +237,4 @@ private fun Note(text: String) {
 }
 
 private const val POLL_MILLIS = 2_000L
+private const val NO_INSTALL_AFTER_MILLIS = 6_000L
