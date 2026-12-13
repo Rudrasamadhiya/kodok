@@ -53,8 +53,14 @@ class DevLauncherActivity : Activity() {
             },
         )
         column.addView(text(label.toString(), 28f, Color.WHITE, bold = true))
+        val unreachable = intent.getStringExtra(EXTRA_UNREACHABLE)
         column.addView(
-            text("Pick the dev server running kotlingo start --dev-client in this project. The app then runs its code and updates on every save.", 15f, MUTED),
+            text(
+                if (unreachable != null) "$unreachable doesn't answer: the PC may be on another network now. Pick the dev server again."
+                else "Pick the dev server running kotlingo start for this project. The app then runs its code and updates on every save.",
+                15f,
+                MUTED,
+            ),
         )
 
         column.addView(section("On this network"))
@@ -131,9 +137,11 @@ class DevLauncherActivity : Activity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private companion object {
-        val BACKGROUND = Color.rgb(0x0F, 0x0F, 0x11)
-        val PURPLE = Color.rgb(0x7F, 0x52, 0xFF)
-        val MUTED = Color.rgb(0xA3, 0xA2, 0xAC)
+    companion object {
+        /** The dev server link that stopped answering, when that is why the launcher opened. */
+        const val EXTRA_UNREACHABLE = "dev.kotlingo.devclient.UNREACHABLE"
+        private val BACKGROUND = Color.rgb(0x0F, 0x0F, 0x11)
+        private val PURPLE = Color.rgb(0x7F, 0x52, 0xFF)
+        private val MUTED = Color.rgb(0xA3, 0xA2, 0xAC)
     }
 }

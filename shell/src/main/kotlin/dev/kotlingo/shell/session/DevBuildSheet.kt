@@ -38,6 +38,8 @@ private sealed interface Step {
     data class Ready(val megabytes: Long) : Step
     data class Downloading(val share: Float) : Step
     data object Installing : Step
+    /** Given to the browser to download and install: Kotlin Go from Google Play can't install apps. */
+    data object InBrowser : Step
     /** Installed as [packageName]; null when Android did not say. */
     data class Installed(val packageName: String?) : Step
     /** [rebuild] when the build itself failed: trying again builds again. */
@@ -95,6 +97,11 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
     }
 
     fun install() = scope.launch {
+        if (!installer.installsItself) {
+            installer.openInBrowser()
+            step = Step.InBrowser
+            return@launch
+        }
         step = try {
             val apk = installer.download { step = Step.Downloading(it) }
             step = Step.Installing
@@ -139,6 +146,13 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
                 Step.Installing -> {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Note("Confirm the install when Android asks. The first time, allow installs from Kotlin Go.")
+                }
+                Step.InBrowser -> {
+                    Note(
+                        "Your browser is downloading it. Open the download and tap Install; the first time, " +
+                            "Android asks to allow installs from the browser. Then open your app: it connects to this PC by itself.",
+                    )
+                    TextButton(onClick = { installer.openInBrowser() }, modifier = Modifier.fillMaxWidth()) { Text("Download again") }
                 }
                 is Step.Installed -> {
                     // The build knows this PC: it connects on its own, and kotlingo start keeps serving both.

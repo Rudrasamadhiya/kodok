@@ -1,11 +1,14 @@
 package dev.kotlingo.shell.session
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import dev.kotlingo.client.ServerAddress
@@ -24,8 +27,20 @@ import kotlin.coroutines.resume
 /**
  * Asks the dev server on the PC for the app's development build and installs it on this phone.
  * Android shows its own install prompt, and the first time asks to allow installs from Kotlin Go.
+ * Kotlin Go from Google Play can't install apps itself (Play allows that only to app stores and the
+ * like): there the phone's browser downloads the APK and installs it.
  */
 class DevBuildInstaller(private val context: Context, private val http: OkHttpClient, private val server: ServerAddress) {
+
+    /** Whether this Kotlin Go may install apps: the GitHub build may, the Play build can't. */
+    val installsItself: Boolean = context.packageManager
+        .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        .requestedPermissions.orEmpty().contains(Manifest.permission.REQUEST_INSTALL_PACKAGES)
+
+    /** Hands the APK's link to the browser, which downloads it and offers to install it. */
+    fun openInBrowser() {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.devBuildApkUrl.toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     suspend fun status(): DevBuildStatus = call(Request.Builder().url(server.devBuildUrl).build())
 

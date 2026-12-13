@@ -27,7 +27,9 @@ import dev.kotlingo.protocol.ProtocolJson
 import dev.kotlingo.protocol.SOCKET_PATH
 import dev.kotlingo.protocol.ServerMessage
 import dev.kotlingo.protocol.partPath
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -37,6 +39,7 @@ import io.ktor.server.plugins.compression.gzip
 import io.ktor.server.request.host
 import io.ktor.server.request.port
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
@@ -147,6 +150,8 @@ class DevServer(
                 get(DEV_BUILD_APK_PATH) {
                     val apk = developmentBuild?.apk() ?: return@get call.respond(HttpStatusCode.NotFound)
                     Console.info("The phone is downloading ${apk.fileName}")
+                    // Saved under the app's name when the browser downloads it (Kotlin Go from Google Play).
+                    call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, apk.fileName.toString()).toString())
                     call.respondFile(apk.toFile())
                 }
                 get(AGENT_PATH) { call.respondText(ProtocolJson.encodeToString(AgentServerStatus.serializer(), status()), ContentType.Application.Json) }
@@ -337,10 +342,12 @@ class DevServer(
     private fun rejection(hello: ClientMessage.Hello): String? = when {
         hello.protocolVersion != PROTOCOL_VERSION ->
             "This Kotlin Go app speaks protocol ${hello.protocolVersion}, the dev server speaks $PROTOCOL_VERSION. Install the matching shell app."
-        project.devClient != null -> if (hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX)) null
-            else "This dev server runs for the app's development build. Open the project in that build, or restart kotlingo start without --dev-client."
-        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) && forDevelopmentBuild == null ->
-            "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
+        // A development build carries the app's own libraries: what Kotlin Go has doesn't matter to it.
+        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) ->
+            if (project.devClient != null || forDevelopmentBuild != null) null
+            else "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
+        project.devClient != null ->
+            "This dev server runs for the app's development build. Open the project in that build, or restart kotlingo start without --dev-client."
         hello.runtimeId != runtime.id ->
             "This Kotlin Go app was built with different libraries than the dev server compiles against. Rebuild and reinstall the shell app."
         else -> null

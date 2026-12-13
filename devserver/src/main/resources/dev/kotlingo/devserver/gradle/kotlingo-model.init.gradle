@@ -122,9 +122,11 @@ void kotlinGoModel(Project project, String kind) {
                     buildTimePlugins: buildTimePlugins(project),
                     libraries       : kind == 'application' ? libraries(project, runtimeClasspath, compileClasspath, devClient) : [],
                     devClientCode   : isDevClientModule(project),
-                    rClassJar       : devClient ? project.fileTree(project.layout.buildDirectory.dir(
-                        "intermediates/compile_and_runtime_not_namespaced_r_class_jar/${variant.name}")).matching { it.include('**/R.jar') }
-                        .files.find()?.absolutePath : null,
+                    // AGP 9 dropped "not_namespaced" from the folder's name; earlier versions have it.
+                    rClassJar       : devClient ? ['compile_and_runtime_r_class_jar', 'compile_and_runtime_not_namespaced_r_class_jar'].findResult { folder ->
+                        project.fileTree(project.layout.buildDirectory.dir("intermediates/$folder/${variant.name}"))
+                            .matching { it.include('**/R.jar') }.files.find()?.absolutePath
+                    } : null,
                 ]
                 def file = output.get().asFile
                 file.parentFile.mkdirs()

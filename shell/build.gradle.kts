@@ -28,6 +28,11 @@ android {
             isMinifyEnabled = false
             // Unsigned here: the release workflow signs it with the release key (see RELEASING.md).
         }
+        // For Google Play: the release, without the permission to install apps (src/play).
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+        }
     }
 
     buildFeatures { compose = true }

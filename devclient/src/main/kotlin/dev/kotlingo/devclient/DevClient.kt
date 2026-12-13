@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -62,7 +63,9 @@ internal class DevClient(private val app: Application, private val runningBuild:
             override fun onActivityResumed(activity: Activity) {
                 shownActivity = WeakReference(activity)
                 shake.start()
-                if (server == null && activity !is DevLauncherActivity) activity.startActivity(Intent(activity, DevLauncherActivity::class.java))
+                if (activity is DevLauncherActivity || activity is RestartActivity) return
+                if (server == null) activity.startActivity(Intent(activity, DevLauncherActivity::class.java))
+                else ToolsPill.attach(activity, onReload = ::restart, onMenu = { showMenu(activity) })
             }
 
             override fun onActivityPaused(activity: Activity) = shake.stop()
@@ -89,10 +92,23 @@ internal class DevClient(private val app: Application, private val runningBuild:
             runtimeId = DEV_CLIENT_RUNTIME_PREFIX + app.packageName,
             device = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, development build)",
         )
+        reached = false
         connection = scope.launch {
+            // An address that no longer answers (another Wi-Fi, the PC's address changed): pick the server again.
+            launch {
+                delay(UNREACHABLE_AFTER)
+                if (!reached) shownActivity.get()?.let { activity ->
+                    activity.startActivity(
+                        Intent(activity, DevLauncherActivity::class.java).putExtra(DevLauncherActivity.EXTRA_UNREACHABLE, server.link),
+                    )
+                }
+            }
             DevServerConnection(httpClient, server, hello).events().collect { event ->
                 when (event) {
-                    is ConnectionEvent.Opened -> send = event.send
+                    is ConnectionEvent.Opened -> {
+                        reached = true
+                        send = event.send
+                    }
                     is ConnectionEvent.Lost -> send = null
                     is ConnectionEvent.Received -> handle(server, event.message)
                 }
@@ -101,6 +117,9 @@ internal class DevClient(private val app: Application, private val runningBuild:
     }
 
     private var send: ((ClientMessage) -> Unit)? = null
+
+    /** Whether the dev server has answered since this build last connected to one. */
+    private var reached = false
 
     private suspend fun handle(server: ServerAddress, message: ServerMessage) {
         when (message) {
@@ -137,8 +156,9 @@ internal class DevClient(private val app: Application, private val runningBuild:
                 restart()
             },
         )
+        val where = server?.link ?: "no dev server"
         AlertDialog.Builder(activity)
-            .setTitle("Kotlin Go · ${server?.link ?: "no dev server"}")
+            .setTitle(if (send != null) "Connected to $where" else "Not connected · $where")
             .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .setNegativeButton("Close", null)
             .show()
@@ -156,6 +176,7 @@ internal class DevClient(private val app: Application, private val runningBuild:
 
     companion object {
         private const val SERVER = "server"
+        private const val UNREACHABLE_AFTER = 8_000L
         private const val BUILT_BY = "dev.kotlingo.devclient.DEV_SERVER"
 
         /** Set by [DevClientProvider] when the app's process starts. */
