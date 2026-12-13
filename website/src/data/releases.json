@@ -5,7 +5,7 @@
       "version": "0.2.1",
       "date": "2026-12-13",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "Development builds work with apps on Kotlin 2.1 and newer and compileSdk 34 and newer (0.2.0 needed Kotlin 2.4 and compileSdk 37); apps with a lower minSdk get a development build for Android 7.0 and newer.",
