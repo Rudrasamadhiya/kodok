@@ -17,9 +17,10 @@ android {
         applicationId = "dev.kotlingo.shell"
         minSdk = libs.versions.shellMinSdk.get().toInt()
         targetSdk = libs.versions.shellTargetSdk.get().toInt()
-        versionCode = 2
         // One version for the app and the CLI, in gradle/libs.versions.toml; release tags must match it.
         versionName = libs.versions.kotlingo.get()
+        // Grows with every version, as Google Play needs: 0.3.0 is 300, 1.2.3 is 10203.
+        versionCode = versionName!!.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
 
     buildTypes {
