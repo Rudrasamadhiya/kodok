@@ -1,13 +1,7 @@
 package dev.kotlingo.shell.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,7 +11,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,17 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.kotlingo.client.FoundServer
 import dev.kotlingo.shell.ui.ProjectAvatar
+import dev.kotlingo.shell.ui.BlursBehind
+import dev.kotlingo.shell.ui.Radar
 import dev.kotlingo.shell.ui.ShellIcons
+import dev.kotlingo.shell.ui.isDarkShell
+import dev.kotlingo.shell.ui.liquidGlass
 
 /**
  * A dev server that just appeared on this Wi-Fi, offered the way AirDrop offers a file: a glass card
@@ -78,7 +69,7 @@ fun NearbySheet(arrival: FoundServer?, onOpen: (FoundServer) -> Unit, onDismiss:
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark()) 0.35f else 0.18f))
+                .background(Color.Black.copy(alpha = scrimAlpha(isDarkShell())))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { shown.value?.let(onDismiss) },
         )
     }
@@ -97,32 +88,13 @@ fun NearbySheet(arrival: FoundServer?, onOpen: (FoundServer) -> Unit, onDismiss:
 
 @Composable
 private fun GlassCard(found: FoundServer, onOpen: () -> Unit, onDismiss: () -> Unit) {
-    val dark = isDark()
+    val dark = isDarkShell()
     val shape = RoundedCornerShape(36.dp)
     Column(
         Modifier
             .widthIn(max = 440.dp)
             .fillMaxWidth()
-            .clip(shape)
-            // Frosted glass: the blurred home screen shows through a milky fill...
-            .background(
-                Brush.verticalGradient(
-                    if (dark) listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.07f))
-                    else listOf(Color.White.copy(alpha = 0.86f), Color.White.copy(alpha = 0.66f)),
-                ),
-            )
-            // ...under a rim that catches the light at the top left and again at the bottom right.
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.55f else 0.95f),
-                        Color.White.copy(alpha = 0.06f),
-                        Color.White.copy(alpha = if (dark) 0.28f else 0.6f),
-                    ),
-                ),
-                shape,
-            )
+            .liquidGlass(shape, dark)
             .padding(horizontal = 22.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -159,43 +131,9 @@ private fun GlassCard(found: FoundServer, onOpen: () -> Unit, onDismiss: () -> U
     }
 }
 
-/** Rings that leave the icon and fade, three at a time, as AirDrop looks for nearby devices. */
-@Composable
-private fun Radar(content: @Composable () -> Unit) {
-    val color = MaterialTheme.colorScheme.primary
-    val motion = rememberInfiniteTransition(label = "radar")
-    val waves = List(RINGS) { index ->
-        motion.animateFloat(
-            0f, 1f,
-            infiniteRepeatable(tween(RING_MILLIS, easing = LinearEasing), RepeatMode.Restart, StartOffset(index * RING_MILLIS / RINGS)),
-            label = "ring$index",
-        )
-    }
-    Box(
-        Modifier
-            .size(156.dp)
-            .drawBehind {
-                val start = 40.dp.toPx()
-                waves.forEach { wave ->
-                    val t = wave.value
-                    drawCircle(
-                        color = color.copy(alpha = 0.42f * (1f - t)),
-                        radius = start + (size.minDimension / 2 - start) * t,
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
-                }
-                drawCircle(color.copy(alpha = 0.12f), radius = start + 6.dp.toPx())
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val lift by motion.animateFloat(0.97f, 1.03f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "lift")
-        Box(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }) { content() }
-    }
-}
-
 @Composable
 private fun Pill(label: String, modifier: Modifier, filled: Boolean, onClick: () -> Unit) {
-    val dark = isDark()
+    val dark = isDarkShell()
     Box(
         modifier
             .height(50.dp)
@@ -224,14 +162,15 @@ private class LastShown {
     var value: FoundServer? = null
 }
 
+/** Without a blur behind it, a darker scrim keeps the card apart from the screen under it. */
+private fun scrimAlpha(dark: Boolean) = when {
+    BlursBehind -> if (dark) 0.35f else 0.18f
+    else -> if (dark) 0.55f else 0.4f
+}
+
 private fun statusOf(build: String) = when (build) {
     "ready" -> "Ready"
     "building" -> "Building"
     else -> "Has errors"
 }
 
-@Composable
-private fun isDark() = MaterialTheme.colorScheme.background.luminance() < 0.5f
-
-private const val RINGS = 3
-private const val RING_MILLIS = 2400

@@ -47,7 +47,7 @@ Open Kotlin Go. Your project appears under **On this network** with its icon; ta
 
 ## 5. Edit and save
 
-Change some text in a composable and save. The phone shows **Building…** for a moment, then your change.
+Change some text in a composable and save. The phone shows a glass card for a moment (**Build**, then **Update**), then your change.
 
 ## Next
 
