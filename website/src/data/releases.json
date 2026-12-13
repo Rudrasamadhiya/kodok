@@ -5,7 +5,7 @@
       "version": "0.3.0",
       "date": "2026-12-13",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "Development builds from the phone: in Kotlin Go's menu, \"Install as a development build\" has the PC build the app's own APK with Gradle, and the phone installs it. One `kotlingo start` now serves Kotlin Go and the development build at once, with no restart and no `--dev-client`.",
@@ -16,41 +16,6 @@
         "More apps run in Kotlin Go: apps with their own Material 3 or OkHttp versions bring them along, apps on older Kotlin keep their language rules, and an app that can't start (native code) says why and offers a development build.",
         "Kotlin Go's icon follows what it is doing: building, failed, or running an app; light and dark.",
         "A Google Play version of Kotlin Go, which installs builds through the phone's browser."
-      ]
-    },
-    {
-      "version": "0.2.1",
-      "date": "2026-12-13",
-      "sdk": 1,
-      "published": true,
-      "minAndroid": "8.1 (API 27)",
-      "notes": [
-        "Development builds work with apps on Kotlin 2.1 and newer and compileSdk 34 and newer (0.2.0 needed Kotlin 2.4 and compileSdk 37); apps with a lower minSdk get a development build for Android 7.0 and newer.",
-        "`kotlingo start` reads more projects: several app modules (it runs the one you start it in, else `:app`), Gradle's isolated projects, and builds that need Java 21 or ask for another Java toolchain.",
-        "`kotlingo --version`.",
-        "Clearer errors when Gradle cannot download itself and when an app's Kotlin is too old for a development build.",
-        "Windows installer: the animated install shows in Command Prompt and PowerShell opened in Windows Terminal, and installing while Kotlin Go is in use stops with a message instead of leaving it half-removed."
-      ]
-    },
-    {
-      "version": "0.2.0",
-      "date": "2026-12-13",
-      "sdk": 1,
-      "published": true,
-      "minAndroid": "8.1 (API 27)",
-      "notes": [
-        "`kotlingo start` runs any Gradle Compose app in the Kotlin Go app over Wi-Fi; only changed files are compiled.",
-        "Projects home screen: dev servers on your Wi-Fi appear by themselves, with their own app icons.",
-        "QR codes: scan the one `kotlingo start` prints, from the app or the phone's camera.",
-        "`kotlingo://` links for every dev server.",
-        "Build profiles: `kotlingo build development | preview | production`.",
-        "Development builds: your own app plus Kotlin Go's dev client, updated live by `kotlingo start --dev-client`.",
-        "`kotlingo mcp`: an MCP server so AI agents can read and drive the app on the phone.",
-        "SDK 1: Compose, Material 3, Navigation, Lifecycle, CameraX, Coil, DataStore, Media3, ZXing and more built in.",
-        "Local profile with your projects and settings, light and dark themes, the Launch icon system.",
-        "Installers for Windows, macOS and Linux with their own Java; `kotlingo setup` installs the Android SDK parts Kotlin Go needs.",
-        "Fast restarts: Gradle is skipped while build files are unchanged, and compiled code is kept.",
-        "Clearer terminal: one live build line, grouped errors with hints and a saved log, ASCII output where UTF-8 is not available."
       ]
     }
   ]
