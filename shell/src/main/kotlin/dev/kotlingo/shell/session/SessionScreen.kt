@@ -167,6 +167,7 @@ private fun CrashedScreen(crash: Problem.Crashed, onReload: () -> Unit, onClose:
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
         Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("The app crashed", style = MaterialTheme.typography.headlineSmall)
+            Text(crash.cause, style = MaterialTheme.typography.titleMedium)
             Text(
                 "The stack trace is in your terminal too. Save a fix to load the new build, or start this one again.",
                 style = MaterialTheme.typography.bodyMedium,

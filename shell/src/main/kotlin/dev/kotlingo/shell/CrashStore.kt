@@ -12,8 +12,9 @@ data class Crash(val server: ServerAddress?, val stackTrace: String)
  * Keeps a crashing app from taking Kotlin Go down with it, as Expo Go's red screen does.
  *
  * An exception on the main thread normally ends the process. Instead the main thread's message loop
- * runs inside a loop of our own, so what an app throws while drawing or handling a tap is handed to
- * [onAppCrash], and the thread goes on. Other threads end as threads do, without ending the process.
+ * runs inside a loop of our own, so what an app throws while handling a tap is handed to [onAppCrash],
+ * and the thread goes on; what it throws in a coroutine (its composition) reaches [onAppCrash] through
+ * the uncaught exception handler. A crashing thread other than the main one ends without the process.
  * When no open app takes the crash, Kotlin Go crashes as before and the next start shows it.
  */
 class CrashStore(filesDir: File) {
@@ -33,7 +34,8 @@ class CrashStore(filesDir: File) {
     fun install() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            if (thread != Looper.getMainLooper().thread && onAppCrash?.invoke(error) == true) return@setDefaultUncaughtExceptionHandler
+            // Compose runs the app in coroutines, whose crashes come here, on the main thread, without unwinding it.
+            if (onAppCrash?.invoke(error) == true) return@setDefaultUncaughtExceptionHandler
             save(error)
             previous?.uncaughtException(thread, error)
         }

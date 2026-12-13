@@ -87,7 +87,10 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
     private fun appCrashed(error: Throwable): Boolean {
         val crashed = _session.value.app ?: return false
         val stackTrace = error.stackTraceToString()
-        _session.update { it.copy(app = null, building = false, problem = Problem.Crashed(stackTrace)) }
+        // The exception at the bottom of the chain says what went wrong; the ones above only wrap it.
+        val root = generateSequence(error) { it.cause }.last()
+        val cause = "${root.javaClass.simpleName}: ${root.message.orEmpty()}".removeSuffix(": ")
+        _session.update { it.copy(app = null, building = false, problem = Problem.Crashed(stackTrace, cause)) }
         send?.invoke(ClientMessage.Crash(stackTrace))
         mainThread.post {
             crashed.retire()

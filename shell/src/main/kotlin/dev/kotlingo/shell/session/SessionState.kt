@@ -76,5 +76,5 @@ sealed interface Problem {
     data class BuildFailed(val diagnostics: List<Diagnostic>) : Problem
     data class LoadFailed(val details: String) : Problem
     /** The app threw while it ran; Kotlin Go closed it and stayed up. */
-    data class Crashed(val stackTrace: String) : Problem
+    data class Crashed(val stackTrace: String, val cause: String) : Problem
 }
