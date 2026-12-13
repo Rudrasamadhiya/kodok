@@ -23,8 +23,11 @@ Your project stays as it is: Kotlin Go reads it with its own Gradle and adds not
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-06-playground.svg"><img src="brand/readme/light/kotlin-go-06-playground.svg" width="34" align="absmiddle" alt=""></picture> Quick start
 
 ```sh
-irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex   # 1. the CLI (Windows)
-kotlingo start                                                                               # 2. in your project
+# 1. Install the CLI (Windows; macOS and Linux below)
+irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex
+
+# 2. In your Android project's folder
+kotlingo start
 ```
 
 3. Open the Kotlin Go app on the phone and tap your project under **On this network**, or scan the QR code
@@ -76,11 +79,11 @@ projects and settings.
 When your app needs more than the Kotlin Go app can run, build it with your project's own Gradle into
 `.kotlingo/dist/`. Your build files are not changed.
 
-| | Build | Command | For |
-|:---:|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-04-dev.svg"><img src="brand/readme/light/kotlin-go-04-dev.svg" width="44" align="absmiddle" alt="Development build"></picture> | **Development** | `kotlingo build development`<br>then `kotlingo start --dev-client` | Native code, Hilt, Firebase, services: your app with Kotlin Go's dev client, still live on every save. Kotlin 2.1+, compileSdk 34+. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-03-preview.svg"><img src="brand/readme/light/kotlin-go-03-preview.svg" width="44" align="absmiddle" alt="Preview build"></picture> | **Preview** | `kotlingo build preview` | The release APK, shared on your Wi-Fi with a QR code for testers. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-10-accelerator.svg"><img src="brand/readme/light/kotlin-go-10-accelerator.svg" width="44" align="absmiddle" alt="Production build"></picture> | **Production** | `kotlingo build production` | The release AAB for Google Play. |
+| Build | Command | For |
+|:---:|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-04-dev.svg"><img src="brand/readme/light/kotlin-go-04-dev.svg" width="44" alt="Development build"></picture><br>**Development** | `kotlingo build development`<br>then `kotlingo start --dev-client` | Native code, Hilt, Firebase, services: your app with Kotlin Go's dev client, still live on every save. Kotlin 2.1+, compileSdk 34+. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-03-preview.svg"><img src="brand/readme/light/kotlin-go-03-preview.svg" width="44" alt="Preview build"></picture><br>**Preview** | `kotlingo build preview` | The release APK, shared on your Wi-Fi with a QR code for testers. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-10-accelerator.svg"><img src="brand/readme/light/kotlin-go-10-accelerator.svg" width="44" alt="Production build"></picture><br>**Production** | `kotlingo build production` | The release AAB for Google Play. |
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kotlin-go-02-default.svg"><img src="brand/readme/light/kotlin-go-02-default.svg" width="34" align="absmiddle" alt=""></picture> How it works
 
