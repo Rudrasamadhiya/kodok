@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
@@ -31,7 +32,7 @@ data class HomeState(
     val addressError: String? = null,
     /** Stack trace of a crash from the previous run, until dismissed. */
     val lastCrash: String? = null,
-    /** Links of the nearby servers already announced (rippled or opened), so each is announced once. */
+    /** Links of the nearby servers already announced (rippled or opened), so each is announced once while it runs. */
     val announced: Set<String> = emptySet(),
 ) {
     /** A dev server that appeared on this Wi-Fi and was not announced yet: the home screen ripples for it. */
@@ -47,7 +48,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val form = MutableStateFlow(HomeState(lastCrash = app.lastCrash))
 
-    private val nearby = discovery.servers().catch { emitAll(flowOf(emptyList())) }
+    // A server that goes away is forgotten as announced, so starting it again ripples again.
+    private val nearby = discovery.servers()
+        .catch { emitAll(flowOf(emptyList())) }
+        .onEach { found ->
+            val present = found.mapTo(HashSet()) { it.server.link }
+            form.update { it.copy(announced = it.announced intersect present) }
+        }
 
     val state: StateFlow<HomeState> =
         combine(form, nearby, app.projects.projects, app.settings.settings) { form, nearby, recent, settings ->
