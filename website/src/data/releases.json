@@ -5,7 +5,7 @@
       "version": "0.3.1",
       "date": "2026-12-13",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "Wi-Fi on Linux: the QR code no longer carries Docker's, a virtual machine's or a VPN's address, which a phone can't reach; Wi-Fi and Ethernet come first, as on Windows.",
