@@ -46,10 +46,10 @@ import coil3.request.ImageRequest
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.shell.R
 
-/** Kotlin Go's mark, the same as the launcher icon: the Launch rocket, always on its light tile. */
+/** Kotlin Go's mark, the same as the launcher icon: the Launch rocket, on the tile of the theme. */
 @Composable
 fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
-    RocketTile(size, modifier, alwaysLight = true) {
+    RocketTile(size, modifier) {
         Image(painterResource(R.drawable.kg_rocket), contentDescription = null, Modifier.fillMaxSize())
     }
 }
@@ -178,8 +178,8 @@ private fun FlyingRocket(size: Dp) {
 }
 
 @Composable
-private fun RocketTile(size: Dp, modifier: Modifier = Modifier, alwaysLight: Boolean = false, content: @Composable () -> Unit) {
-    val dark = !alwaysLight && MaterialTheme.colorScheme.background.luminance() < 0.5f
+private fun RocketTile(size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Box(
         modifier
             .size(size)

@@ -5,17 +5,31 @@ import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.kotlingo.shell.bundle.AppResources
+import dev.kotlingo.shell.ui.ShellTheme
 
 /**
  * Shows one build of the loaded app as if it were the activity's own content: its resources and
@@ -37,19 +51,28 @@ fun AppHost(app: RunningApp) {
             remember(shell.resources) { ResourcesAttachment(resources, shell.resources) }
         }
         // With its resources in place, which it may read as it starts. From then on it is the application context.
-        remember { app.startApplication(shell) }
-        val locals = buildList {
-            add(LocalViewModelStoreOwner provides app.viewModels)
-            if (resources is AppResources.Combined) {
-                // Compose read the activity's Resources before this build arrived; hand it the combined ones.
-                val combined = remember(context, resources) { CombinedResourcesContext(context, resources.resources) }
-                add(LocalContext provides combined)
-                add(LocalResources provides resources.resources)
-            }
+        val failed = remember { app.startApplication(shell) }
+        if (failed != null) {
+            ShellTheme { StartFailed(failed) }
+        } else {
+            AppContent(app, context, resources)
         }
-        CompositionLocalProvider(*locals.toTypedArray()) {
-            app.entry.Content()
+    }
+}
+
+@Composable
+private fun AppContent(app: RunningApp, context: Context, resources: AppResources?) {
+    val locals = buildList {
+        add(LocalViewModelStoreOwner provides app.viewModels)
+        if (resources is AppResources.Combined) {
+            // Compose read the activity's Resources before this build arrived; hand it the combined ones.
+            val combined = remember(context, resources) { CombinedResourcesContext(context, resources.resources) }
+            add(LocalContext provides combined)
+            add(LocalResources provides resources.resources)
         }
+    }
+    CompositionLocalProvider(*locals.toTypedArray()) {
+        app.entry.Content()
     }
 }
 
@@ -73,3 +96,28 @@ private class ResourcesAttachment(
     override fun onForgotten() = appResources.detach(resources)
     override fun onAbandoned() = appResources.detach(resources)
 }
+
+/** In place of an app whose Application threw as it started: what happened, and for native code what to do. */
+@Composable
+private fun StartFailed(error: Throwable) {
+    val nativeLibrary = (error as? UnsatisfiedLinkError)?.let { NATIVE_LIBRARY.find(it.message.orEmpty())?.groupValues?.get(1) }
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("The app couldn't start", style = MaterialTheme.typography.headlineSmall)
+            if (error is UnsatisfiedLinkError) {
+                Text(
+                    "It loads native code${nativeLibrary?.let { " ($it)" }.orEmpty()}, which Kotlin Go doesn't carry. " +
+                        "Run it as a development build instead: kotlingo build development, then kotlingo start --dev-client.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Text(error.stackTraceToString(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+/** The library's file name in an UnsatisfiedLinkError's message: `couldn't find "libmmkv.so"`. */
+private val NATIVE_LIBRARY = Regex(""""(lib[^"/]+\.so)"""")

@@ -47,11 +47,22 @@ class RunningApp(
 
     private var started = false
 
-    /** Creates and starts the app's Application on [base], once, as Android does before the first screen. */
-    fun startApplication(base: Context) {
-        if (started) return
+    /**
+     * Creates and starts the app's Application on [base], once, as Android does before the first screen.
+     * What it threw, if it failed: the app cannot run then, but Kotlin Go stays up to say why.
+     */
+    fun startApplication(base: Context): Throwable? {
+        if (started) return null
         started = true
-        application = entry.createApplication(base)
+        return try {
+            application = entry.createApplication(base)
+            null
+        } catch (e: Exception) {
+            e
+        } catch (e: LinkageError) {
+            // UnsatisfiedLinkError, from System.loadLibrary: the app's native code is not in Kotlin Go.
+            e
+        }
     }
 
     /** Called once another instance replaces this one, or the app is closed. */

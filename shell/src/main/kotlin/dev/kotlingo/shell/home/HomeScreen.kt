@@ -22,23 +22,27 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -46,9 +50,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.kotlingo.shell.RecentProject
 import dev.kotlingo.client.FoundServer
 import dev.kotlingo.client.ServerAddress
+import dev.kotlingo.protocol.URL_SCHEME
+import dev.kotlingo.shell.RecentProject
 import dev.kotlingo.shell.ui.LogoMark
 import dev.kotlingo.shell.ui.ProjectAvatar
 import dev.kotlingo.shell.ui.SectionTitle
@@ -93,11 +98,15 @@ fun ProjectsTab(
             }
             AnimatedVisibility(typing) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Every link starts the same: kotlingo:// is there already, and a pasted link loses its copy.
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
                     OutlinedTextField(
                         value = state.addressInput,
-                        onValueChange = onAddressInput,
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("kotlingo://192.168.1.5:8081") },
+                        onValueChange = { onAddressInput(it.trim().replaceFirst(LINK_START, "")) },
+                        modifier = Modifier.weight(1f).focusRequester(focus),
+                        prefix = { Text("$URL_SCHEME://") },
+                        placeholder = { Text("192.168.1.5:8081") },
                         singleLine = true,
                         isError = state.addressError != null,
                         supportingText = state.addressError?.let { error -> @Composable { Text(error) } },
@@ -305,3 +314,6 @@ private fun CrashCard(stackTrace: String, onDismiss: () -> Unit) {
 private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
 private const val CRASH_PREVIEW_LINES = 12
 private const val RECENT_SHOWN = 5
+
+/** `kotlingo://` or `http://` at the start of a pasted link: the field shows the first already. */
+private val LINK_START = Regex("^($URL_SCHEME|http)://", RegexOption.IGNORE_CASE)

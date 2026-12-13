@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -44,11 +43,7 @@ class HomeActivity : ComponentActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableStateOf(Tab.Projects) }
             ShellTheme {
-                if (scanning) {
-                    BackHandler { scanning = false }
-                    QrScanner(onFound = { scanning = false; open(it) }, onClose = { scanning = false })
-                    return@ShellTheme
-                }
+                if (scanning) QrScanner(onFound = { scanning = false; open(it) }, onClose = { scanning = false })
                 // A dev server that just appeared on the Wi-Fi lands on the screen as a drop; then it is in the list.
                 LiquidRipple(state.arrival?.server, onSettled = viewModel::rippled) {
                     Scaffold(
