@@ -103,6 +103,23 @@ internal class DevClient(
             .metaData?.getString(BUILT_BY)?.takeIf { it.isNotEmpty() }
     }
 
+    /** Whether shaking the phone opens the menu. It or [toolsButton] stays on, so the menu can always be opened. */
+    private var shakeForMenu: Boolean
+        get() = preferences.getBoolean(SHAKE_FOR_MENU, true)
+        set(on) {
+            preferences.edit().putBoolean(SHAKE_FOR_MENU, on).apply()
+            if (on) shake.start() else shake.stop()
+        }
+
+    /** Whether the tools pill floats over the app's screens. */
+    private var toolsButton: Boolean
+        get() = preferences.getBoolean(TOOLS_BUTTON, true)
+        set(on) {
+            preferences.edit().putBoolean(TOOLS_BUTTON, on).apply()
+            val activity = shownActivity.get() ?: return
+            if (on) ToolsPill.attach(activity, onReload = ::reload, onMenu = { showMenu(activity) }) else ToolsPill.detach(activity)
+        }
+
     /** When the saved version was saved; null when there is none, and the APK's own code is the saved version. */
     val savedAt: Long? get() = code.madeAt(CodePatch.Copy.Saved)
 
@@ -110,9 +127,9 @@ internal class DevClient(
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 shownActivity = WeakReference(activity)
-                shake.start()
+                if (shakeForMenu) shake.start()
                 if (activity is DevLauncherActivity || activity is RestartActivity) return
-                ToolsPill.attach(activity, onReload = ::reload, onMenu = { showMenu(activity) })
+                if (toolsButton) ToolsPill.attach(activity, onReload = ::reload, onMenu = { showMenu(activity) })
                 // Like Expo: until it runs the server's code, the app opens on the launcher.
                 if (mode == Mode.Connected && link !is Link.Running && !freshStart && !launcherShown) openLauncher(activity)
             }
@@ -208,41 +225,46 @@ internal class DevClient(
 
     private fun showMenu(activity: Activity) {
         val connected = mode == Mode.Connected
-        val actions = buildList {
-            if (connected) add(DevMenuSheet.Action("Save this version (runs without the PC)", ::saveVersion))
-            if (connected) add(DevMenuSheet.Action("Run the saved version", ::runSaved))
+        val tools = buildList {
+            if (connected) add(DevMenuSheet.Tool.Action("⤓", "Save this version (runs without the PC)", ::saveVersion))
+            if (connected) add(DevMenuSheet.Tool.Action("▷", "Run the saved version", ::runSaved))
+            add(DevMenuSheet.Tool.Toggle("〰", "Shake for this menu", shakeForMenu, enabled = toolsButton || !shakeForMenu) { shakeForMenu = it })
+            add(DevMenuSheet.Tool.Toggle("◎", "Tools button", toolsButton, enabled = shakeForMenu || !toolsButton) { toolsButton = it })
         }
-        val (status, details) = about().let { it.substringBefore('\n') to it.substringAfter('\n') }
         DevMenuSheet(activity).show(
-            status = status,
-            about = details,
-            onReload = ::reload,
-            onServers = { openLauncher(activity) },
-            serversLabel = if (connected) "Dev servers" else "Connect",
-            actions = actions,
+            DevMenuSheet.Content(
+                status = status(),
+                onReload = ::reload,
+                serversLabel = if (connected) "Dev servers" else "Connect",
+                onServers = { openLauncher(activity) },
+                tools = tools,
+                connectedTo = server?.link?.takeIf { connected },
+                system = system(),
+            ),
         )
     }
 
-    /** The build, as the menu tells it: how it runs, its version, and the Android versions it runs on. */
-    private fun about(): String {
+    /** Where this build gets its code from, as the menu's first line tells it. */
+    private fun status(): String = when (val current = link) {
+        is Link.Running -> "Connected, live"
+        is Link.Connecting -> "Connecting…"
+        is Link.Unreachable -> "${current.server.link} doesn't answer"
+        is Link.Refused -> "Refused: ${current.reason}"
+        Link.NoServer -> if (mode == Mode.Saved) "Running the saved version, without the PC" else "No dev server picked"
+    }
+
+    /** The build, as the menu's System part tells it: its version, the Android versions it runs on, the device. */
+    private fun system(): List<Pair<String, String>> {
         val info = app.packageManager.getPackageInfo(app.packageName, 0)
         @Suppress("DEPRECATION")
         val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val minSdk = if (Build.VERSION.SDK_INT >= 24) app.applicationInfo.minSdkVersion else null
-        val now = when (val current = link) {
-            is Link.Running -> "Connected to ${current.server.link}, live"
-            is Link.Connecting -> "Connecting to ${current.server.link}…"
-            is Link.Unreachable -> "${current.server.link} doesn't answer"
-            is Link.Refused -> "Refused by ${current.server.link}"
-            Link.NoServer -> if (mode == Mode.Saved) "Running the saved version, without the PC" else "No dev server picked"
-        }
-        val saved = savedAt?.let { "Saved version: ${DateUtils.getRelativeTimeSpanString(it)}" } ?: "Saved version: the APK's own code"
         return listOfNotNull(
-            now,
-            "Development build · ${info.versionName ?: "no version name"} ($versionCode)",
-            minSdk?.let { "Runs on Android ${androidVersion(it)} and newer · targets Android ${androidVersion(app.applicationInfo.targetSdkVersion)}" },
-            saved,
-        ).joinToString("\n")
+            "Version" to "${info.versionName ?: "none"} ($versionCode)",
+            minSdk?.let { "Runs on" to "Android ${androidVersion(it)}+ · targets ${androidVersion(app.applicationInfo.targetSdkVersion)}" },
+            "Saved version" to (savedAt?.let { DateUtils.getRelativeTimeSpanString(it).toString() } ?: "the APK's own code"),
+            "Device" to "${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+        )
     }
 
     /** Starts the app again in a new process, which loads its code first. */
@@ -259,6 +281,8 @@ internal class DevClient(
         private const val SERVER = "server"
         private const val MODE = "mode"
         private const val FRESH = "fresh"
+        private const val SHAKE_FOR_MENU = "shakeForMenu"
+        private const val TOOLS_BUTTON = "toolsButton"
         private const val UNREACHABLE_AFTER = 8_000L
         private const val BUILT_BY = "dev.kotlingo.devclient.DEV_SERVER"
 

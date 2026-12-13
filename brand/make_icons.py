@@ -14,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SVG_DIR = ROOT / "brand" / "icons"
 RES_DIR = ROOT / "shell" / "src" / "main" / "res" / "drawable"
+# The development build shows the mark too; its resources join the app's, so the name says whose it is.
+DEV_CLIENT_MARK = ROOT / "devclient" / "src" / "main" / "res" / "drawable" / "kotlingo_mark.xml"
 MIPMAP_DIR = ROOT / "shell" / "src" / "main" / "res" / "mipmap-anydpi"
 MANIFEST = ROOT / "shell" / "src" / "main" / "AndroidManifest.xml"
 
@@ -393,6 +395,8 @@ def main():
         )
     for name, xml in drawables.items():
         (RES_DIR / f"{name}.xml").write_text(xml, encoding="utf-8")
+    DEV_CLIENT_MARK.parent.mkdir(parents=True, exist_ok=True)
+    DEV_CLIENT_MARK.write_text(drawables["kg_rocket"], encoding="utf-8")
     write_launcher_icons()
     print(f"flame top: {FLAME_TOP} of 108")
 
