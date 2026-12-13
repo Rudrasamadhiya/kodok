@@ -64,11 +64,16 @@ class PhoneBuildJob(
         scope.launch(Dispatchers.IO) {
             val built = try {
                 AppBuild(GradleProject.find(root), devClientFolder)
-                    .run(profile, devServer = link.takeIf { profile == BuildProfile.Development }) { process ->
-                        gradle = process
-                        // Stopped before Gradle had started.
-                        if (stopped) end(process)
-                    }
+                    .run(
+                        profile,
+                        devServer = link.takeIf { profile == BuildProfile.Development },
+                        started = { process ->
+                            gradle = process
+                            // Stopped before Gradle had started.
+                            if (stopped) end(process)
+                        },
+                        stopped = { stopped },
+                    )
             } catch (e: Exception) {
                 Console.error("The ${profile.id} build failed: ${e.message}")
                 null

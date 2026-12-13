@@ -22,14 +22,15 @@ class AppBuild(private val gradle: GradleProject, private val devClientFolder: P
     /**
      * The built file, copied to the project's dist folder; null when the build failed. A development
      * build made for [devServer] (`kotlingo://host:port`) connects to it on its first start. [started]
-     * gets the Gradle process, for whoever may stop it.
+     * gets the Gradle process, for whoever may stop it; [stopped] says whether they did.
      */
-    fun run(profile: BuildProfile, devServer: String? = null, started: (Process) -> Unit = {}): Path? {
+    fun run(profile: BuildProfile, devServer: String? = null, started: (Process) -> Unit = {}, stopped: () -> Boolean = { false }): Path? {
         Console.info("Building the ${profile.id} ${profile.extension.uppercase()}: ${profile.description}")
         val start = TimeSource.Monotonic.markNow()
         val properties = if (profile != BuildProfile.Development) emptyMap()
             else mapOf("kotlingo.devClientDir" to devClientFolder.toString()) + listOfNotNull(devServer?.let { "kotlingo.devServer" to it })
         val built = gradle.build(profile.id, properties, started) ?: run {
+            if (stopped()) return null
             Console.error("The ${profile.id} build failed; Gradle's reason is above.")
             return null
         }
