@@ -2,6 +2,20 @@
   "repository": "Rudrasamadhiya/kotlin-go",
   "releases": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-13",
+      "sdk": 1,
+      "published": false,
+      "minAndroid": "8.1 (API 27)",
+      "notes": [
+        "Development builds work with apps on Kotlin 2.1 and newer and compileSdk 34 and newer (0.2.0 needed Kotlin 2.4 and compileSdk 37); apps with a lower minSdk get a development build for Android 7.0 and newer.",
+        "`kotlingo start` reads more projects: several app modules (it runs the one you start it in, else `:app`), Gradle's isolated projects, and builds that need Java 21 or ask for another Java toolchain.",
+        "`kotlingo --version`.",
+        "Clearer errors when Gradle cannot download itself and when an app's Kotlin is too old for a development build.",
+        "Windows installer: the animated install shows in Command Prompt and PowerShell opened in Windows Terminal, and installing while Kotlin Go is in use stops with a message instead of leaving it half-removed."
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-13",
       "sdk": 1,

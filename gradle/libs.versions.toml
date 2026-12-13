@@ -1,6 +1,6 @@
 [versions]
 # Kotlin Go's own version: the shell app, the dev server and the dev client.
-kotlingo = "0.2.0"
+kotlingo = "0.2.1"
 agp = "9.5.3"
 # One Kotlin version for everything: the shell is compiled with it, and the dev server
 # embeds the same compiler + plugins, so loaded code and shell agree on bytecode.
