@@ -6,15 +6,15 @@ import dev.kotlingo.devserver.build.ErrorReport
 import dev.kotlingo.devserver.doctor.Doctor
 import dev.kotlingo.devserver.project.RuntimeManifest
 import dev.kotlingo.devserver.project.kotlingoFolder
-import dev.kotlingo.devserver.release.DevelopmentBuild
+import dev.kotlingo.devserver.release.BuildProfile
+import dev.kotlingo.devserver.release.PhoneBuildJob
 import dev.kotlingo.devserver.shortTime
 import dev.kotlingo.devserver.watch.SourceWatcher
 import dev.kotlingo.protocol.AGENT_PATH
 import dev.kotlingo.protocol.AgentCommand
 import dev.kotlingo.protocol.AgentResult
 import dev.kotlingo.protocol.ClientMessage
-import dev.kotlingo.protocol.DEV_BUILD_APK_PATH
-import dev.kotlingo.protocol.DEV_BUILD_PATH
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.protocol.DEV_CLIENT_RUNTIME_PREFIX
 import dev.kotlingo.protocol.DevBuildStatus
 import dev.kotlingo.protocol.Diagnostic
@@ -62,6 +62,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 import kotlin.time.Duration
@@ -74,6 +75,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -100,9 +102,18 @@ class DevServer(
     /** The targets the next build round builds. */
     private val dirty = ConcurrentHashMap.newKeySet<BuildTarget>()
     private var developmentTarget: Deferred<BuildTarget?>? = null
+    /** Development builds connected now: `s` in the terminal saves the running version on them. */
+    private val developmentBuilds = AtomicInteger()
+    private val saveRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val agent = AgentRelay()
     private val icon by lazy { ProjectIcon.find(project) }
-    private val developmentBuild = devClientFolder?.let { DevelopmentBuild(project.root, it, scope, Doctor.devBuildBlocker(project.kotlinVersion)) }
+    /** The builds the phone can ask for, when this is a Gradle project: development and preview. */
+    private val phoneBuilds: Map<PhoneBuild, PhoneBuildJob> = devClientFolder?.let { folder ->
+        mapOf(
+            PhoneBuild.Development to PhoneBuildJob(project.root, folder, scope, BuildProfile.Development, Doctor.devBuildBlocker(project.kotlinVersion)),
+            PhoneBuild.Preview to PhoneBuildJob(project.root, folder, scope, BuildProfile.Preview, blocker = null),
+        )
+    }.orEmpty()
 
     fun run() {
         holdProjectLock()
@@ -115,6 +126,7 @@ class DevServer(
         }
         dirty.add(primary)
         buildRequests.trySend(Unit)
+        scope.launch(Dispatchers.IO) { readKeys() }
         val announcer = LanAnnouncer(project.name, port).apply { start(lanAddresses()) }
         Runtime.getRuntime().addShutdownHook(Thread(announcer::close))
 
@@ -136,23 +148,24 @@ class DevServer(
                     val image = icon ?: return@get call.respond(HttpStatusCode.NotFound)
                     call.respondBytes(image.bytes, image.type)
                 }
-                get(DEV_BUILD_PATH) {
-                    val status = developmentBuild?.status()
-                        ?: DevBuildStatus(DevBuildStatus.State.Unavailable, message = "Development builds need a Gradle project")
+                if (phoneBuilds.isEmpty()) for (kind in PhoneBuild.entries) get(kind.path) {
+                    val status = DevBuildStatus(DevBuildStatus.State.Unavailable, message = "Only Gradle projects can be built into an APK")
                     call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), status), ContentType.Application.Json)
                 }
-                post(DEV_BUILD_PATH) {
-                    val builds = developmentBuild ?: return@post call.respond(HttpStatusCode.NotFound)
-                    // The address the phone reached this server at: the build connects back to it.
-                    builds.start("kotlingo://${call.request.host()}:${call.request.port()}")
-                    call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), builds.status()), ContentType.Application.Json)
-                }
-                get(DEV_BUILD_APK_PATH) {
-                    val apk = developmentBuild?.apk() ?: return@get call.respond(HttpStatusCode.NotFound)
-                    Console.info("The phone is downloading ${apk.fileName}")
-                    // Saved under the app's name when the browser downloads it (Kotlin Go from Google Play).
-                    call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, apk.fileName.toString()).toString())
-                    call.respondFile(apk.toFile())
+                for ((kind, job) in phoneBuilds) {
+                    get(kind.path) { call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), job.status()), ContentType.Application.Json) }
+                    post(kind.path) {
+                        // The address the phone reached this server at: a development build connects back to it.
+                        job.start("kotlingo://${call.request.host()}:${call.request.port()}")
+                        call.respondText(ProtocolJson.encodeToString(DevBuildStatus.serializer(), job.status()), ContentType.Application.Json)
+                    }
+                    get(kind.apkPath) {
+                        val apk = job.apk() ?: return@get call.respond(HttpStatusCode.NotFound)
+                        Console.info("The phone is downloading ${apk.fileName}")
+                        // Saved under the app's name when the browser downloads it (Kotlin Go from Google Play, or Download).
+                        call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, apk.fileName.toString()).toString())
+                        call.respondFile(apk.toFile())
+                    }
                 }
                 get(AGENT_PATH) { call.respondText(ProtocolJson.encodeToString(AgentServerStatus.serializer(), status()), ContentType.Application.Json) }
                 post(AGENT_PATH) {
@@ -272,6 +285,11 @@ class DevServer(
             developmentTarget() ?: return close(CloseReason(CloseReason.Codes.NORMAL, "Can't build for the development build"))
         }
         val pushes = launch { target.state.collect { send(it.message) } }
+        val isDevelopmentBuild = hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX)
+        val saves = if (!isDevelopmentBuild) null else {
+            developmentBuilds.incrementAndGet()
+            launch { saveRequests.collect { send(ServerMessage.SaveVersion) } }
+        }
         val phone = AgentRelay.Phone(hello.device) { send(it) }.also(agent::connected)
         try {
             while (true) {
@@ -287,7 +305,28 @@ class DevServer(
         } finally {
             agent.disconnected(phone)
             pushes.cancel()
+            if (saves != null) {
+                saves.cancel()
+                developmentBuilds.decrementAndGet()
+            }
             Console.info("${hello.device} disconnected")
+        }
+    }
+
+    /** Keys typed in the terminal, each followed by Enter: `s` saves the running version on development builds. */
+    private fun readKeys() {
+        val input = System.`in`.bufferedReader()
+        while (true) {
+            val line = input.readLine() ?: return // no terminal: nothing to read
+            when (line.trim().lowercase()) {
+                "s" -> if (developmentBuilds.get() == 0) Console.info("No development build is connected: open it on the phone first")
+                    else {
+                        saveRequests.tryEmit(Unit)
+                        Console.success("Saved: the development build runs this version without the PC too")
+                    }
+                "" -> Unit
+                else -> Console.info("Keys: s + Enter saves this version on the development build")
+            }
         }
     }
 
@@ -321,6 +360,7 @@ class DevServer(
         name = project.name,
         sdk = KOTLINGO_SDK,
         hasIcon = icon != null,
+        applicationId = project.applicationId,
         build = when (primary.state.value) {
             BuildState.Building -> "building"
             is BuildState.Ready -> "ready"
@@ -343,9 +383,17 @@ class DevServer(
         hello.protocolVersion != PROTOCOL_VERSION ->
             "This Kotlin Go app speaks protocol ${hello.protocolVersion}, the dev server speaks $PROTOCOL_VERSION. Install the matching shell app."
         // A development build carries the app's own libraries: what Kotlin Go has doesn't matter to it.
-        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) ->
-            if (project.devClient != null || forDevelopmentBuild != null) null
-            else "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
+        hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX) -> {
+            val app = hello.runtimeId.removePrefix(DEV_CLIENT_RUNTIME_PREFIX)
+            when {
+                // Its code is built against this app's native libraries; another app's code would not run on them.
+                project.applicationId != null && app != project.applicationId ->
+                    "This server is running ${project.name}, a different app from this one. Open it in Kotlin Go instead, " +
+                        "which runs any app; or start kotlingo start in this app's project on your PC."
+                project.devClient != null || forDevelopmentBuild != null -> null
+                else -> "This is a development build. Restart the dev server with kotlingo start --dev-client to serve it."
+            }
+        }
         project.devClient != null ->
             "This dev server runs for the app's development build. Open the project in that build, or restart kotlingo start without --dev-client."
         hello.runtimeId != runtime.id ->

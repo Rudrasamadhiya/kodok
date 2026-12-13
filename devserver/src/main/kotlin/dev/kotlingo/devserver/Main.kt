@@ -13,6 +13,7 @@ import dev.kotlingo.devserver.mcp.DevServerFinder
 import dev.kotlingo.devserver.mcp.McpServer
 import dev.kotlingo.devserver.project.Project
 import dev.kotlingo.devserver.project.RuntimeManifest
+import dev.kotlingo.devserver.project.kotlingoFolder
 import dev.kotlingo.devserver.release.AppBuild
 import dev.kotlingo.devserver.release.BuildProfile
 import dev.kotlingo.devserver.release.InstallServer
@@ -24,6 +25,7 @@ import dev.kotlingo.devserver.setup.SdkSetup
 import dev.kotlingo.protocol.DEFAULT_PORT
 import dev.kotlingo.protocol.KOTLINGO_SDK
 import dev.kotlingo.protocol.PORT_SEARCH
+import dev.kotlingo.protocol.URL_SCHEME
 import dev.kotlingo.protocol.projectUrl
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -331,10 +333,19 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
             if (main == null) {
                 appendLine("  No local network found: connect this PC to the phone's Wi-Fi or hotspot.")
             } else if (qr) {
-                append(TerminalQr.render(projectUrl(main.ip, port), Console.unicode))
+                // Like expo start: once the app has a development build, the code opens that.
+                val developmentLink = project.applicationId?.takeIf { hasDevelopmentBuild(project) }
+                    ?.let { "$URL_SCHEME+$it://${main.ip}:$port" }
+                append(TerminalQr.render(developmentLink ?: projectUrl(main.ip, port), Console.unicode))
                 appendLine()
-                appendLine("  Scan the code with the Kotlin Go app (or the phone's camera), or pick ${project.name}")
-                appendLine("  under \"On this network\" in the app. The phone must be on the same Wi-Fi.")
+                if (developmentLink != null) {
+                    appendLine("  Scan the code with the phone's camera: it opens ${project.name}'s development build.")
+                    appendLine("  Kotlin Go runs it too, from the links below. Type s and Enter to save the version")
+                    appendLine("  the development build runs, for when the PC is off.")
+                } else {
+                    appendLine("  Scan the code with the Kotlin Go app (or the phone's camera), or pick ${project.name}")
+                    appendLine("  under \"On this network\" in the app. The phone must be on the same Wi-Fi.")
+                }
                 appendLine()
             }
             // Addresses in one column, so the notes after them line up.
@@ -345,6 +356,11 @@ private fun printBanner(project: Project, port: Int, qr: Boolean) {
         },
     )
 }
+
+/** Whether a development build of [project] was made, by `kotlingo build development` or from the phone. */
+private fun hasDevelopmentBuild(project: Project): Boolean =
+    kotlingoFolder(project.root).resolve("dist").toFile()
+        .listFiles { file -> file.name.endsWith("-${BuildProfile.Development.id}.apk") }?.isNotEmpty() == true
 
 /** The released version, like 0.2.1; null when run from source. */
 private fun kotlingoVersion(): String? = Options::class.java.`package`?.implementationVersion

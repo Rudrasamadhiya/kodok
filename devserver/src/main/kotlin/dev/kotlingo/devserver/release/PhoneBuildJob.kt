@@ -17,14 +17,15 @@ import kotlin.io.path.name
 import kotlin.streams.asSequence
 
 /**
- * The project's development build, made when the phone asks for it (Kotlin Go's "Make a development
- * build" button) and then served to it to install: `kotlingo build development` without the terminal.
- * One built before, in .kotlingo/dist, is ready at once.
+ * One of the app's builds the phone can ask for (Kotlin Go's "Make a development build" and "Make a
+ * preview build"), made with Gradle and then served to the phone to install or share: `kotlingo build`
+ * without the terminal. One built before, in .kotlingo/dist, is ready at once.
  */
-class DevelopmentBuild(
+class PhoneBuildJob(
     private val root: Path,
     private val devClientFolder: Path,
     private val scope: CoroutineScope,
+    private val profile: BuildProfile,
     /** Why this project can't have one, said before anything is built; null when it can. */
     blocker: String?,
 ) {
@@ -44,16 +45,19 @@ class DevelopmentBuild(
     /** The APK to install, once ready. */
     fun apk(): Path? = previous().takeIf { status.get().state == State.Ready }
 
-    /** Starts making it for the dev server at [link], the address the phone reached it at; unless it is being made now. */
+    /**
+     * Starts making it, unless it is being made now. A development build is made for the dev server at
+     * [link], the address the phone reached it at, and connects back to it.
+     */
     fun start(link: String) {
         val current = status.get()
         if (current.state == State.Building || current.state == State.Unavailable || !status.compareAndSet(current, DevBuildStatus(State.Building))) return
-        Console.info("The phone asked for a development build")
+        Console.info("The phone asked for a ${profile.id} build")
         scope.launch(Dispatchers.IO) {
             val built = try {
-                AppBuild(GradleProject.find(root), devClientFolder).run(BuildProfile.Development, devServer = link)
+                AppBuild(GradleProject.find(root), devClientFolder).run(profile, devServer = link.takeIf { profile == BuildProfile.Development })
             } catch (e: Exception) {
-                Console.error("The development build failed: ${e.message}")
+                Console.error("The ${profile.id} build failed: ${e.message}")
                 null
             }
             status.set(
@@ -64,13 +68,13 @@ class DevelopmentBuild(
         }
     }
 
-    /** The newest development APK in .kotlingo/dist, as [AppBuild] names it. */
+    /** The newest APK of this profile in .kotlingo/dist, as [AppBuild] names it. */
     private fun previous(): Path? {
         val dist = kotlingoFolder(root).resolve("dist")
         if (!Files.isDirectory(dist)) return null
         return Files.list(dist).use { files ->
             files.asSequence()
-                .filter { it.isRegularFile() && it.name.endsWith("-${BuildProfile.Development.id}.apk") }
+                .filter { it.isRegularFile() && it.name.endsWith("-${profile.id}.apk") }
                 .maxByOrNull { Files.getLastModifiedTime(it) }
         }
     }

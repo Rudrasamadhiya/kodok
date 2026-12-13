@@ -105,6 +105,8 @@ class Project(
     val buildTimePlugins: List<String> = emptyList(),
     /** The Kotlin version the app's build uses, `2.1.10`; null when unknown. */
     val kotlinVersion: String? = null,
+    /** The app's application id, which its development build is installed as; null for kotlingo.json projects. */
+    val applicationId: String? = null,
 ) {
     /**
      * Where the dev server keeps generated code and build output, inside the project. Code for the

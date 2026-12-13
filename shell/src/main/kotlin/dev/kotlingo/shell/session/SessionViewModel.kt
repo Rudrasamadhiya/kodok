@@ -100,6 +100,7 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
                     connection?.cancel() // retrying on its own cannot help
                 }
                 ServerMessage.Building -> _session.update { it.copy(building = true) }
+                ServerMessage.SaveVersion -> Unit // for development builds: Kotlin Go always runs the newest
                 is ServerMessage.BuildFailed -> _session.update {
                     it.copy(building = false, problem = Problem.BuildFailed(message.diagnostics))
                 }

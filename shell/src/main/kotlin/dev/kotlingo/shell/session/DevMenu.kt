@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.kotlingo.protocol.KOTLINGO_SDK
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.Settings
 import dev.kotlingo.shell.ui.ProjectAvatar
@@ -47,7 +48,8 @@ fun DevMenu(
     onReload: () -> Unit,
     onReconnect: () -> Unit,
     onGoHome: () -> Unit,
-    onDevelopmentBuild: () -> Unit,
+    /** Opens the sheet that makes the app's development or preview build. */
+    onBuild: (PhoneBuild) -> Unit,
     onClose: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -78,7 +80,8 @@ fun DevMenu(
 
             SectionTitle("Tools")
             Group {
-                Line(ShellIcons.Install, "Install as a development build", onClick = onDevelopmentBuild)
+                Line(ShellIcons.Install, "Install as a development build") { onBuild(PhoneBuild.Development) }
+                Line(ShellIcons.Share, "Preview build: install or share as an APK") { onBuild(PhoneBuild.Preview) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Line(ShellIcons.Shake, "Shake for this menu") {
                     Switch(checked = settings.shakeForMenu, onCheckedChange = { on -> onSettings { it.copy(shakeForMenu = on) } })

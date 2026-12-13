@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.client.ShakeDetector
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.shell.KotlinGoApplication
 import dev.kotlingo.shell.bundle.AppResources
 import dev.kotlingo.shell.home.HomeActivity
@@ -48,7 +49,8 @@ class AppActivity : ComponentActivity() {
     }
 
     private var menuOpen by mutableStateOf(false)
-    private var devBuildOpen by mutableStateOf(false)
+    /** The build sheet open, development or preview; null when none is. */
+    private var buildSheet by mutableStateOf<PhoneBuild?>(null)
 
     /** On Android 8.1 to 10: the shell's and the loaded app's resources together, given out as this activity's. */
     private var combinedResources: Resources? = null
@@ -96,10 +98,10 @@ class AppActivity : ComponentActivity() {
                 onRetry = viewModel::reconnectNow,
                 onDismissProblem = viewModel::dismissProblem,
                 onClose = ::finishAndRemoveTask,
-                onDevelopmentBuild = { devBuildOpen = true },
+                onDevelopmentBuild = { buildSheet = PhoneBuild.Development },
             )
-            if (devBuildOpen) {
-                ShellTheme { DevBuildSheet(session.server, onDismiss = { devBuildOpen = false }) }
+            buildSheet?.let { build ->
+                ShellTheme { BuildSheet(session.server, build, session.title, onDismiss = { buildSheet = null }) }
             }
             if (menuOpen) {
                 ShellTheme {
@@ -111,7 +113,7 @@ class AppActivity : ComponentActivity() {
                         onReload = { menuOpen = false; viewModel.reload() },
                         onReconnect = { menuOpen = false; viewModel.reconnectNow() },
                         onGoHome = { menuOpen = false; startActivity(HomeActivity.intent(this)) },
-                        onDevelopmentBuild = { menuOpen = false; devBuildOpen = true },
+                        onBuild = { build -> menuOpen = false; buildSheet = build },
                         onClose = ::finishAndRemoveTask,
                     )
                 }

@@ -22,11 +22,20 @@ const val INFO_PATH = "/info"
 /** HTTP endpoint serving the project's launcher icon as PNG or WebP; 404 when it has none Kotlin Go can show. */
 const val ICON_PATH = "/icon"
 
-/** HTTP endpoint for the app's development build: GET says how it is going, POST starts making it. */
-const val DEV_BUILD_PATH = "/development-build"
+/**
+ * The app builds the phone can ask `kotlingo start` for, each its own APK. [path] is the HTTP endpoint:
+ * GET says how it is going, POST starts making it; [apkPath] serves the APK once ready.
+ */
+enum class PhoneBuild(val id: String) {
+    /** The app with Kotlin Go's dev client: runs the dev server's code, live. */
+    Development("development"),
 
-/** The development build's APK, once [DevBuildStatus.State.Ready]. */
-const val DEV_BUILD_APK_PATH = "/development-build.apk"
+    /** The app as it will ship, minified and signed: runs alone, no PC; for testing and sharing. */
+    Preview("preview");
+
+    val path: String get() = "/$id-build"
+    val apkPath: String get() = "/$id-build.apk"
+}
 
 @Serializable
 data class DevBuildStatus(
@@ -47,6 +56,8 @@ data class ProjectInfo(
     val hasIcon: Boolean,
     /** `ready`, `building` or `failed`. */
     val build: String,
+    /** The app's application id: development builds only connect to their own app's server. Null when unknown. */
+    val applicationId: String? = null,
 )
 
 /**

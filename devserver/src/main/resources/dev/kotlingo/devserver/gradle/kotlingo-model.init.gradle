@@ -107,6 +107,7 @@ void kotlinGoModel(Project project, String kind) {
                     minSdk          : variant.minSdk.apiLevel,
                     compileSdk      : compileSdk(project),
                     kotlinVersion   : kotlinVersion(project),
+                    applicationId   : kind == 'application' ? variant.applicationId.get() : null,
                     projectDir      : project.projectDir.absolutePath,
                     buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
                     sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath +

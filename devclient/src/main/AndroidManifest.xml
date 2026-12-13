@@ -18,10 +18,23 @@
             android:exported="false"
             android:initOrder="1000" />
 
+        <!--
+          The launcher. Opened by the terminal's QR code too, through the phone's camera: the scheme is
+          kotlingo+<application id>, so only this app's development build takes it. It only fills in the
+          link; connecting is the developer's tap.
+        -->
         <activity
             android:name=".DevLauncherActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kotlingo+${applicationId}" />
+            </intent-filter>
+        </activity>
 
         <!-- Starts the app again in a fresh process once new code is saved. -->
         <activity

@@ -11,8 +11,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.protocol.DevBuildStatus
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.protocol.ProtocolJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -25,34 +27,51 @@ import java.io.IOException
 import kotlin.coroutines.resume
 
 /**
- * Asks the dev server on the PC for the app's development build and installs it on this phone.
+ * Asks the dev server on the PC for one of the app's builds ([build]: development or preview) and
+ * installs it on this phone, or shares it.
  * Android shows its own install prompt, and the first time asks to allow installs from Kotlin Go.
  * Kotlin Go from Google Play can't install apps itself (Play allows that only to app stores and the
  * like): there the phone's browser downloads the APK and installs it.
  */
-class DevBuildInstaller(private val context: Context, private val http: OkHttpClient, private val server: ServerAddress) {
+class DevBuildInstaller(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val server: ServerAddress,
+    private val build: PhoneBuild,
+) {
 
     /** Whether this Kotlin Go may install apps: the GitHub build may, the Play build can't. */
     val installsItself: Boolean = context.packageManager
         .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         .requestedPermissions.orEmpty().contains(Manifest.permission.REQUEST_INSTALL_PACKAGES)
 
-    /** Hands the APK's link to the browser, which downloads it and offers to install it. */
+    /** Hands the APK's link to the browser, which saves it in Downloads and offers to install it. */
     fun openInBrowser() {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.devBuildApkUrl.toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.buildApkUrl(build).toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    suspend fun status(): DevBuildStatus = call(Request.Builder().url(server.devBuildUrl).build())
+    /** Offers the downloaded [apk] to other apps (WhatsApp, Drive, Nearby Share…), named [name]. */
+    fun share(apk: File, name: String) {
+        val named = File(apk.parentFile, "$name.apk").also { apk.copyTo(it, overwrite = true) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", named)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(APK_TYPE)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(send, "Share $name").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    suspend fun status(): DevBuildStatus = call(Request.Builder().url(server.buildUrl(build)).build())
 
     /** Starts the build on the PC; it goes on without the phone. */
-    suspend fun start(): DevBuildStatus = call(Request.Builder().url(server.devBuildUrl).post(ByteArray(0).toRequestBody()).build())
+    suspend fun start(): DevBuildStatus = call(Request.Builder().url(server.buildUrl(build)).post(ByteArray(0).toRequestBody()).build())
 
     /** Downloads the APK, telling [progress] the share done from 0 to 1. */
     suspend fun download(progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, "development-build.apk")
-        http.newCall(Request.Builder().url(server.devBuildApkUrl).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("The dev server has no development build to send (HTTP ${response.code})")
-            val body = response.body ?: throw IOException("The dev server sent no development build")
+        val file = File(File(context.cacheDir, "builds").apply { mkdirs() }, "${build.id}-build.apk")
+        http.newCall(Request.Builder().url(server.buildApkUrl(build)).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("The dev server has no ${build.id} build to send (HTTP ${response.code})")
+            val body = response.body ?: throw IOException("The dev server sent no ${build.id} build")
             val total = body.contentLength().takeIf { it > 0 }
             body.byteStream().use { input ->
                 file.outputStream().use { output ->
@@ -127,3 +146,6 @@ class DevBuildInstaller(private val context: Context, private val http: OkHttpCl
         }
     }
 }
+
+/** How Android knows an APK file. */
+private const val APK_TYPE = "application/vnd.android.package-archive"

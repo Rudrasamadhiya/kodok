@@ -6,33 +6,56 @@ import dalvik.system.BaseDexClassLoader
 import java.io.File
 
 /**
- * The app's code as the dev server last built it, saved on the phone and loaded ahead of the code
- * installed with the APK. Every class the app loads afterwards comes from it, so Hilt, Firebase and
+ * The app's code as the dev server built it, kept on the phone and loaded ahead of the code installed
+ * with the APK. Two copies: the newest build, run while connected, and the version the developer saved,
+ * run without the PC. Every class the app loads afterwards comes from it, so Hilt, Firebase and
  * the app's own Application keep working: only classes loaded before it (the Application class
  * itself) stay as installed.
  */
 internal class CodePatch(private val context: Context) {
 
-    private val folder = File(context.filesDir, "kotlingo-devclient/code")
-    private val stamp = File(folder, "build")
+    enum class Copy(val folderName: String) { Newest("code"), Saved("saved") }
 
-    /** The build saved last, loaded ahead of the installed code; null when the installed code runs. */
-    fun load(): String? {
-        val (build, installedAt) = stamp.takeIf { it.exists() }?.readLines()?.takeIf { it.size == 2 } ?: return null
-        if (installedAt.toLongOrNull() != installedAt()) {
-            // The APK was reinstalled since: its code is newer than the saved build.
-            clear()
-            return null
-        }
+    private fun folder(copy: Copy) = File(context.filesDir, "kotlingo-devclient/${copy.folderName}")
+
+    /** [copy] loaded ahead of the installed code; its build id, or null when the installed code runs. */
+    fun load(copy: Copy): String? {
+        val folder = folder(copy)
+        val build = build(copy) ?: return null
         val dexFiles = folder.listFiles { file -> file.extension == "dex" }?.sortedBy { it.name }.orEmpty()
         if (dexFiles.isEmpty()) return null
         prepend(context.classLoader as BaseDexClassLoader, dexFiles)
         return build
     }
 
-    /** Saves [build]'s DEX files for the next start of the app. */
-    fun save(build: String, dexFiles: List<File>) {
-        val next = File(folder.parentFile, "code-next").apply { deleteRecursively(); mkdirs() }
+    /** [copy]'s build id; null when there is none, or the APK was reinstalled since (its code is newer). */
+    fun build(copy: Copy): String? {
+        val stamp = File(folder(copy), "build")
+        val (build, installedAt) = stamp.takeIf { it.exists() }?.readLines()?.takeIf { it.size == 2 } ?: return null
+        if (installedAt.toLongOrNull() != installedAt()) {
+            clear(copy)
+            return null
+        }
+        return build
+    }
+
+    /** When [copy] was made; null when there is none. */
+    fun madeAt(copy: Copy): Long? = File(folder(copy), "build").takeIf { build(copy) != null }?.lastModified()
+
+    /** Keeps [build]'s DEX files as the newest build, for the next start of the app. */
+    fun save(build: String, dexFiles: List<File>) = write(Copy.Newest, build, dexFiles)
+
+    /** Keeps the newest build as the saved version too; false when there is none yet. */
+    fun keepNewest(): Boolean {
+        val build = build(Copy.Newest) ?: return false
+        val dexFiles = folder(Copy.Newest).listFiles { file -> file.extension == "dex" }?.sortedBy { it.name }.orEmpty()
+        write(Copy.Saved, build, dexFiles)
+        return true
+    }
+
+    private fun write(copy: Copy, build: String, dexFiles: List<File>) {
+        val folder = folder(copy)
+        val next = File(folder.parentFile, "${copy.folderName}-next").apply { deleteRecursively(); mkdirs() }
         dexFiles.forEachIndexed { index, file ->
             // Android 14 refuses to load code from files the app can still write.
             file.copyTo(File(next, "classes%03d.dex".format(index))).setReadOnly()
@@ -42,8 +65,8 @@ internal class CodePatch(private val context: Context) {
         next.renameTo(folder)
     }
 
-    fun clear() {
-        folder.deleteRecursively()
+    fun clear(copy: Copy) {
+        folder(copy).deleteRecursively()
     }
 
     private fun installedAt(): Long = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime

@@ -54,6 +54,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 libraries = if (devClient) ProjectLibraries.NONE else ProjectLibraries(libraries.compileJars, libraries.runtimeJars, libraries.replaced, libraries.ownPackages),
                 kotlinPlugins = modules.flatMap { it.kotlinPlugins }.distinct(),
                 kotlinVersion = app.kotlinVersion,
+                applicationId = app.applicationId,
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
                 // A development build carries its own BuildConfig.
                 generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) + if (devClient) emptyMap() else

@@ -17,6 +17,17 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
 
+        <!-- Shares the APKs of builds made on the PC (Share in the build sheet). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- One task, brought back to the front by "Go home". The home screen opens it through an icon below. -->
         <activity
             android:name=".home.HomeActivity"

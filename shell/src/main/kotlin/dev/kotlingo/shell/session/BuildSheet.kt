@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -11,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.kotlingo.client.ServerAddress
 import dev.kotlingo.protocol.DevBuildStatus.State
+import dev.kotlingo.protocol.PhoneBuild
 import dev.kotlingo.shell.KotlinGoApplication
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Where turning the app into a development build stands, as the sheet shows it. */
+/** Where making the app's build stands, as the sheet shows it. */
 private sealed interface Step {
     data object Checking : Step
     data object NotMade : Step
@@ -47,16 +50,18 @@ private sealed interface Step {
 }
 
 /**
- * One tap from running in Kotlin Go to the app's own development build on this phone: the PC builds
- * it with Gradle, Kotlin Go downloads it, Android installs it. For apps that need what Kotlin Go
- * lacks: native code, their own services, Hilt.
+ * One tap from running in Kotlin Go to the app's own APK on this phone: the PC builds it with Gradle,
+ * Kotlin Go downloads it, Android installs it. A development build, for apps that need what Kotlin Go
+ * lacks (native code, their own services, Hilt), still runs the PC's code live; a preview build is the
+ * app as it will ship, which runs alone and can be shared with friends as an APK.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
+fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDismiss: () -> Unit) {
     // The activity's application is Kotlin Go's; the application context, inside an app, is the app's own.
     val shell = requireNotNull(LocalActivity.current).application as KotlinGoApplication
-    val installer = remember(server) { DevBuildInstaller(shell, shell.httpClient, server) }
+    val installer = remember(server, build) { DevBuildInstaller(shell, shell.httpClient, server, build) }
+    val development = build == PhoneBuild.Development
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf<Step>(Step.Checking) }
     // Each new value checks the PC again: on opening, after asking for a build, and to retry.
@@ -74,8 +79,8 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
                 State.None -> Step.NotMade
                 State.Ready -> Step.Ready(status.bytes / 1024 / 1024)
                 State.Building -> Step.Building
-                State.Failed -> Step.Failed(status.message ?: "The development build failed", rebuild = true)
-                State.Unavailable -> Step.Failed(status.message ?: "This project can't have a development build")
+                State.Failed -> Step.Failed(status.message ?: "The ${build.id} build failed", rebuild = true)
+                State.Unavailable -> Step.Failed(status.message ?: "This project can't have a ${build.id} build")
             }
         } catch (e: CancellationException) {
             throw e
@@ -116,27 +121,55 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
         }
     }
 
+    /** Downloads the APK, then offers it to WhatsApp and other apps. */
+    fun share() = scope.launch {
+        val ready = step
+        step = try {
+            installer.share(installer.download { step = Step.Downloading(it) }, "$appName ${build.id}")
+            ready
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Step.Failed(e.message ?: "The download failed")
+        }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Development build", style = MaterialTheme.typography.titleLarge)
+            Text(if (development) "Development build" else "Preview build", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Your app as its own APK, with everything Kotlin Go can't carry: native code, its own services, Hilt. " +
-                    "Your PC builds it; this phone installs it.",
+                if (development) {
+                    "Your app as its own APK, with everything Kotlin Go can't carry: native code, its own services, Hilt. " +
+                        "Your PC builds it; this phone installs it. It still runs your code live from the PC."
+                } else {
+                    "Your app as it will ship: its own APK that runs alone, no PC needed. Install it, or share it with " +
+                        "friends. It replaces a development build of the app on this phone."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when (val now = step) {
                 Step.Checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                Step.NotMade -> Button(onClick = { make() }, modifier = Modifier.fillMaxWidth()) { Text("Make a development build") }
+                Step.NotMade -> Button(onClick = { make() }, modifier = Modifier.fillMaxWidth()) { Text("Make a ${build.id} build") }
                 Step.Building -> {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Note("Gradle is building it on your PC. The first time takes a few minutes; you can follow it in the terminal.")
+                    Note(
+                        if (development) "Gradle is building it on your PC. The first time takes a few minutes; you can follow it in the terminal."
+                        else "Gradle is building the release on your PC: shrinking and signing take a few minutes. You can follow it in the terminal.",
+                    )
                 }
                 is Step.Ready -> {
                     Button(onClick = { install() }, modifier = Modifier.fillMaxWidth()) { Text("Install (${now.megabytes} MB)") }
+                    if (!development) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = { share() }, modifier = Modifier.weight(1f)) { Text("Share") }
+                            // The browser saves it in Downloads.
+                            OutlinedButton(onClick = { installer.openInBrowser() }, modifier = Modifier.weight(1f)) { Text("Download") }
+                        }
+                    }
                     TextButton(onClick = { make() }, modifier = Modifier.fillMaxWidth()) { Text("Build it again") }
                 }
                 is Step.Downloading -> {
@@ -150,14 +183,18 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
                 Step.InBrowser -> {
                     Note(
                         "Your browser is downloading it. Open the download and tap Install; the first time, " +
-                            "Android asks to allow installs from the browser. Then open your app: it connects to this PC by itself.",
+                            "Android asks to allow installs from the browser." +
+                            if (development) " Then open your app: it connects to this PC by itself." else "",
                     )
                     TextButton(onClick = { installer.openInBrowser() }, modifier = Modifier.fillMaxWidth()) { Text("Download again") }
                 }
                 is Step.Installed -> {
                     // The build knows this PC: it connects on its own, and kotlingo start keeps serving both.
                     val launch = now.packageName?.let(shell.packageManager::getLaunchIntentForPackage)
-                    Note("Installed. It runs your code from this PC and updates on every save, like here.")
+                    Note(
+                        if (development) "Installed. It runs your code from this PC and updates on every save, like here."
+                        else "Installed. It runs on its own, as it will for the people you share it with.",
+                    )
                     if (launch != null) {
                         Button(
                             onClick = {
@@ -165,7 +202,7 @@ fun DevBuildSheet(server: ServerAddress, onDismiss: () -> Unit) {
                                 shell.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Open the development build") }
+                        ) { Text("Open the ${build.id} build") }
                     }
                 }
                 is Step.Failed -> {
