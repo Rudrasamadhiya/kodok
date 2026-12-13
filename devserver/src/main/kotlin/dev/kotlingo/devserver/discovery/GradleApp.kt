@@ -56,8 +56,8 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 kotlinVersion = app.kotlinVersion,
                 applicationId = app.applicationId,
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
-                // A development build carries its own BuildConfig.
-                generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) + if (devClient) emptyMap() else
+                // A development build has Gradle's BuildConfig in its APK, but the app's code still compiles against it here.
+                generators = mapOf(LauncherEntry.FILE_NAME to launcher::generate) +
                     BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } },
                 buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(

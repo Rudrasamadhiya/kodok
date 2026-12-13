@@ -85,22 +85,64 @@ class IncrementalPlan(private val stateFile: Path) {
         private val DECLARATION = Regex("""^${MODIFIERS}(?:fun|class|interface|object|val|var|typealias|constructor)\b""")
         private val TOP_LEVEL_NAME = Regex("""^${MODIFIERS}(?:fun|class|interface|object|val|var|typealias)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)""")
 
+        private val PRIVATE = Regex("""^(?:(?:internal|protected|override|open|abstract|sealed|data|enum|inline|suspend|lateinit|operator|infix|tailrec|external|annotation|value|inner|expect|actual)\s+)*private\s""")
+        private val PROPERTY = Regex("""^${MODIFIERS}(?:val|var)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?\w+\s*(:)?""")
+        private val CONST = Regex("""\bconst\s""")
+        /** A constructor call: the property's type is the class named. */
+        private val CONSTRUCTOR = Regex("""^((?:[a-z]\w*\.)*[A-Z]\w*)\s*\(""")
+        private val LITERALS = listOf(
+            Regex("""^"(?:[^"\\$]|\\.)*"$""") to "String",
+            Regex("""^(?:true|false)$""") to "Boolean",
+            Regex("""^-?\d{1,9}$""") to "Int",
+            Regex("""^-?\d[\d_]*L$""") to "Long",
+            Regex("""^-?\d+\.\d+$""") to "Double",
+            Regex("""^-?\d+(?:\.\d+)?[fF]$""") to "Float",
+        )
+
         /**
          * The file's declarations at the top level and one level in (class members), with their full
-         * parameter lists and annotations: what other files compile against. Function bodies are left out.
+         * parameter lists and annotations: what other files compile against. Function bodies are left out,
+         * and so is what other files can't see or don't compile against: private declarations, and the
+         * value of a property whose type does not depend on it (`val Primary = Color(0xFF6650A4)`, a theme
+         * color). A value whose type could change with it (`val pages = listOf(…)`) stays in.
          */
         fun signature(text: String): String = buildString {
             var openParens = 0
+            // Inside a declaration left out, or a property's value: its lines go on until its parentheses close.
+            var skipping = false
             text.lineSequence().forEach { line ->
                 val indent = line.takeWhile { it == ' ' || it == '\t' }.sumOf { if (it == '\t') 4L else 1L }
                 val code = line.trim()
-                val starts = indent <= 4 && (code.startsWith("@") || DECLARATION.containsMatchIn(code))
-                if (starts || openParens > 0) {
-                    appendLine(code)
+                if (openParens > 0) {
+                    if (!skipping) appendLine(code)
                     openParens = (openParens + code.count { it == '(' } - code.count { it == ')' }).coerceAtLeast(0)
+                    return@forEach
                 }
+                if (indent > 4 || !(code.startsWith("@") || DECLARATION.containsMatchIn(code))) return@forEach
+                val kept = if (PRIVATE.containsMatchIn(code)) null else propertyShape(code) ?: code
+                kept?.let(::appendLine)
+                skipping = kept != code
+                openParens = (code.count { it == '(' } - code.count { it == ')' }).coerceAtLeast(0)
             }
         }
+
+        /** What other files compile against of a property declared on [code]; null when that is the whole line. */
+        internal fun propertyShape(code: String): String? {
+            val declaration = PROPERTY.find(code) ?: return null
+            val equals = assignment(code).takeIf { it >= declaration.range.last } ?: return null
+            val declared = code.substring(0, equals).trimEnd()
+            if (CONST.containsMatchIn(declared)) return null
+            // A type written out is all callers see.
+            if (declaration.groupValues[1].isNotEmpty()) return declared
+            val value = code.substring(equals + 1).trim()
+            CONSTRUCTOR.find(value)?.let { return "$declared = ${it.groupValues[1]}(…)" }
+            return LITERALS.firstOrNull { (literal, _) -> literal.matches(value) }?.let { (_, type) -> "$declared = <$type>" }
+        }
+
+        /** Where the `=` that starts a property's value is, or -1: not `==`, `!=`, `<=` or `>=`. */
+        private fun assignment(code: String): Int = code.indices.firstOrNull { i ->
+            code[i] == '=' && code.getOrNull(i + 1) != '=' && code.getOrNull(i - 1) !in setOf('=', '!', '<', '>')
+        } ?: -1
 
         /** Names declared at the top level of the file: what other files can refer to. */
         fun topLevelNames(text: String): List<String> =
