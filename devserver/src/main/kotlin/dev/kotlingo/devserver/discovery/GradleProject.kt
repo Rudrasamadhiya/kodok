@@ -74,9 +74,10 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
 
     /**
      * Builds the app for [profile] (development, preview or production) with the build init script,
-     * showing its steps as it goes. Null when the build failed; Gradle has said why.
+     * showing its steps as it goes. Null when the build failed; Gradle has said why. [started] gets the
+     * Gradle process, for whoever may stop it.
      */
-    fun build(profile: String, properties: Map<String, String>): Built? {
+    fun build(profile: String, properties: Map<String, String>, started: (Process) -> Unit = {}): Built? {
         val wrapper = root.resolve(if (isWindows) "gradlew.bat" else "gradlew")
         // The build script's task reads the variant at execution time, which the configuration cache forbids.
         val command = listOf(
@@ -88,6 +89,7 @@ class GradleProject private constructor(val root: Path, private val sdk: Android
             .redirectErrorStream(true)
             .apply { environment().putAll(sdk.gradleEnvironment + javaEnvironment) }
             .start()
+            .also(started)
         val markers = mutableMapOf<String, String>()
         val notes = mutableListOf<String>()
         // Task names move the steps on; errors and Gradle's "What went wrong" part say why a build failed.

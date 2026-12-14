@@ -66,6 +66,14 @@ class DevBuildInstaller(
     /** Starts the build on the PC; it goes on without the phone. */
     suspend fun start(): DevBuildStatus = call(Request.Builder().url(server.buildUrl(build)).post(ByteArray(0).toRequestBody()).build())
 
+    /** Stops the build on the PC, for one asked for by mistake. */
+    suspend fun stop(): DevBuildStatus = try {
+        call(Request.Builder().url(server.buildUrl(build)).delete().build())
+    } catch (e: HttpException) {
+        // Dev servers before 0.3.2 have no way to stop one.
+        if (e.code == HTTP_METHOD_NOT_ALLOWED) throw IOException("Update kotlingo on your PC to stop builds from the phone") else throw e
+    }
+
     /** Downloads the APK, telling [progress] the share done from 0 to 1. */
     suspend fun download(progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val file = File(File(context.cacheDir, "builds").apply { mkdirs() }, "${build.id}-build.apk")
@@ -141,11 +149,16 @@ class DevBuildInstaller(
 
     private suspend fun call(request: Request): DevBuildStatus = withContext(Dispatchers.IO) {
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("The dev server answered HTTP ${response.code}")
+            if (!response.isSuccessful) throw HttpException(response.code)
             ProtocolJson.decodeFromString(DevBuildStatus.serializer(), response.body?.string().orEmpty())
         }
     }
 }
+
+/** A dev server's answer other than success. */
+private class HttpException(val code: Int) : IOException("The dev server answered HTTP $code")
+
+private const val HTTP_METHOD_NOT_ALLOWED = 405
 
 /** How Android knows an APK file. */
 private const val APK_TYPE = "application/vnd.android.package-archive"

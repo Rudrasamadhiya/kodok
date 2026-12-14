@@ -54,6 +54,17 @@ class DevLauncherActivity : Activity() {
             setPadding(dp(20), dp(40), dp(20), dp(28))
         }
 
+        // What runs this build, above the app it runs: Kotlin Go's rocket and name.
+        column.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(18))
+                addView(ImageView(this@DevLauncherActivity).apply { setImageResource(R.drawable.kotlingo_mark) }, LinearLayout.LayoutParams(dp(28), dp(28)))
+                addView(text("Kotlin Go", 16f, Color.WHITE, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+            },
+        )
+
         // The app, as on Kotlin Go's project cards: its icon, its name, and what this is.
         column.addView(
             LinearLayout(this).apply {

@@ -38,6 +38,14 @@ class PhoneBuildJob(
         },
     )
 
+    /** Gradle, while it makes this build. */
+    @Volatile
+    private var gradle: Process? = null
+
+    /** Set when the phone stopped the build, so its end is not reported as a failure. */
+    @Volatile
+    private var stopped = false
+
     fun status(): DevBuildStatus = status.get().let { now ->
         if (now.state == State.Ready) now.copy(bytes = apk()?.fileSize() ?: 0) else now
     }
@@ -55,10 +63,26 @@ class PhoneBuildJob(
         Console.info("The phone asked for a ${profile.id} build")
         scope.launch(Dispatchers.IO) {
             val built = try {
-                AppBuild(GradleProject.find(root), devClientFolder).run(profile, devServer = link.takeIf { profile == BuildProfile.Development })
+                AppBuild(GradleProject.find(root), devClientFolder)
+                    .run(
+                        profile,
+                        devServer = link.takeIf { profile == BuildProfile.Development },
+                        started = { process ->
+                            gradle = process
+                            // Stopped before Gradle had started.
+                            if (stopped) end(process)
+                        },
+                        stopped = { stopped },
+                    )
             } catch (e: Exception) {
                 Console.error("The ${profile.id} build failed: ${e.message}")
                 null
+            } finally {
+                gradle = null
+            }
+            if (stopped) {
+                stopped = false
+                return@launch status.set(if (previous() != null) DevBuildStatus(State.Ready) else DevBuildStatus(State.None))
             }
             status.set(
                 if (built != null) DevBuildStatus(State.Ready)
@@ -66,6 +90,23 @@ class PhoneBuildJob(
             )
             if (built != null) Console.info("The phone can install it now: tap Install on the phone")
         }
+    }
+
+    /**
+     * Stops the build being made, for a phone that asked for it by mistake. Gradle's own process goes with
+     * its children: on Windows gradlew.bat would leave the Java process behind. The daemon cancels the build
+     * when its client goes.
+     */
+    fun stop() {
+        if (status.get().state != State.Building || stopped) return
+        stopped = true
+        Console.info("The phone stopped the ${profile.id} build")
+        gradle?.let(::end)
+    }
+
+    private fun end(process: Process) {
+        process.toHandle().descendants().forEach { it.destroy() }
+        process.destroy()
     }
 
     /** The newest APK of this profile in .kotlingo/dist, as [AppBuild] names it. */

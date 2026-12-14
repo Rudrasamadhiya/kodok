@@ -1,5 +1,7 @@
 package dev.kotlingo.shell.session
 
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +33,8 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
     val session: StateFlow<Session> = _session.asStateFlow()
 
     private var connection: Job? = null
+
+    private val mainThread = Handler(Looper.getMainLooper())
 
     /** The newest build the server announced, so Reload can start it over without the network. */
     private var latestBundle: ServerMessage.BundleReady? = null
@@ -66,6 +70,34 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
     /** [activity] shows this session now, or nothing does when null. */
     fun shownIn(activity: ComponentActivity?) {
         shownIn = activity
+        val crashes = app.crashes
+        if (activity != null) {
+            crashes.onAppCrash = ::appCrashed
+            crashes.server = _session.value.server
+        } else if (crashes.onAppCrash == ::appCrashed) {
+            crashes.onAppCrash = null
+            crashes.server = null
+        }
+    }
+
+    /**
+     * What the app in front threw, on any thread: it goes, its terminal hears why, and the screen says so
+     * with a way to start it again. False when no app is running, so the crash is Kotlin Go's own.
+     */
+    private fun appCrashed(error: Throwable): Boolean {
+        val crashed = _session.value.app ?: return false
+        val stackTrace = error.stackTraceToString()
+        // The exception at the bottom of the chain says what went wrong; the ones above only wrap it.
+        val root = generateSequence(error) { it.cause }.last()
+        val cause = "${root.javaClass.simpleName}: ${root.message.orEmpty()}".removeSuffix(": ")
+        _session.update { it.copy(app = null, building = false, problem = Problem.Crashed(stackTrace, cause)) }
+        send?.invoke(ClientMessage.Crash(stackTrace))
+        mainThread.post {
+            crashed.retire()
+            // The crash may have stopped the window's Compose mid-frame; a new activity draws with a fresh one.
+            shownIn?.recreate()
+        }
+        return true
     }
 
     override fun onCleared() {
@@ -85,7 +117,11 @@ class SessionViewModel(private val app: KotlinGoApplication, server: ServerAddre
         when (event) {
             is ConnectionEvent.Opened -> {
                 send = event.send
-                app.unsentCrash.getAndSet(null)?.let { event.send(ClientMessage.Crash(it)) }
+                // Only the server whose app crashed: another project's terminal would show a stranger's crash.
+                val crash = app.unsentCrash.get()
+                if (crash?.server == _session.value.server && app.unsentCrash.compareAndSet(crash, null)) {
+                    event.send(ClientMessage.Crash(crash.stackTrace))
+                }
             }
             is ConnectionEvent.Lost -> _session.update { session ->
                 if (session.link is Link.Rejected) session else session.copy(link = Link.Reconnecting(event.reason), building = false)

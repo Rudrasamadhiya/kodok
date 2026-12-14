@@ -54,6 +54,12 @@ internal object ToolsPill {
         draggable(pill, dp(8)) { y -> if (y < pill.height / 2) onReload() else onMenu() }
     }
 
+    /** Takes the pill off [activity], when the tools button is turned off. */
+    fun detach(activity: Activity) {
+        val root = activity.window?.decorView as? ViewGroup ?: return
+        root.findViewWithTag<View>(TAG)?.let(root::removeView)
+    }
+
     /** Dragging moves [pill]; a tap, which barely moves, goes to [onTap] with where in the pill it landed. */
     @SuppressLint("ClickableViewAccessibility")
     private fun draggable(pill: View, slop: Int, onTap: (Float) -> Unit) {

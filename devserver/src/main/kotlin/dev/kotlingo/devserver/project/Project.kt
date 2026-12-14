@@ -120,8 +120,9 @@ class Project(
 
     /** The generated sources as they should be now: the entry adapter, and whatever the project adds. */
     fun generatedSources(): Map<String, String> =
-        if (devClient != null) emptyMap() // the development build starts its own activities
-        else mapOf(ENTRY_ADAPTER to entryAdapterSource(entry)) + generators.mapValues { (_, generate) -> generate() }
+        // The development build starts its own activities, so it needs no entry adapter.
+        (if (devClient != null) emptyMap() else mapOf(ENTRY_ADAPTER to entryAdapterSource(entry))) +
+            generators.mapValues { (_, generate) -> generate() }
 
     /** Whether a change to [file] can affect the build. */
     fun isBuildInput(file: Path): Boolean =

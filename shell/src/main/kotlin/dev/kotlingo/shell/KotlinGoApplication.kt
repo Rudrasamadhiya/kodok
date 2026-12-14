@@ -43,11 +43,15 @@ class KotlinGoApplication : Application() {
 
     override fun getAssets(): AssetManager = combinedResources?.assets ?: super.getAssets()
 
+    /** Catches what an open app throws, so Kotlin Go shows it in place of closing. */
+    lateinit var crashes: CrashStore
+        private set
+
     /** The crash that ended the previous run, for the home screen to show until dismissed. */
     var lastCrash: String? = null
 
-    /** The same crash, until one dev server connection has sent it to its terminal. */
-    val unsentCrash = AtomicReference<String?>(null)
+    /** The same crash, until its own dev server's connection has sent it to its terminal. */
+    val unsentCrash = AtomicReference<Crash?>(null)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -56,9 +60,10 @@ class KotlinGoApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val crashes = CrashStore(filesDir).also { it.install() }
-        lastCrash = crashes.take()
-        unsentCrash.set(lastCrash)
+        crashes = CrashStore(filesDir).also { it.install() }
+        val crash = crashes.take()
+        lastCrash = crash?.stackTrace
+        unsentCrash.set(crash)
 
         httpClient = OkHttpClient.Builder()
             // A ping must be answered before the next one is due. The dev server can stall for a

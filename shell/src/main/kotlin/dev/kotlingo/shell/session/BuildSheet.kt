@@ -104,6 +104,18 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
         }
     }
 
+    /** For a build asked for by mistake: Gradle stops on the PC, and the sheet shows what is left. */
+    fun stop() = scope.launch {
+        try {
+            installer.stop()
+            checks++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            step = Step.Failed("Couldn't stop the build: ${e.message}")
+        }
+    }
+
     fun install() = scope.launch {
         if (!installer.installsItself) {
             installer.openInBrowser()
@@ -176,6 +188,7 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
                         if (development) "Gradle is building it on your PC. The first time takes a few minutes; you can follow it in the terminal."
                         else "Gradle is building the release on your PC: shrinking and signing take a few minutes. You can follow it in the terminal.",
                     )
+                    OutlinedButton(onClick = { stop() }, modifier = Modifier.fillMaxWidth()) { Text("Stop building") }
                 }
                 is Step.Ready -> {
                     now.note?.let { Note(it) }

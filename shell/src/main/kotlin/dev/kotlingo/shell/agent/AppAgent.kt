@@ -193,6 +193,7 @@ class AppAgent(
     private fun Problem.describe(): String = when (this) {
         is Problem.BuildFailed -> "build failed\n" + diagnostics.joinToString("\n") { "  $it" }
         is Problem.LoadFailed -> "the build could not be loaded\n$details"
+        is Problem.Crashed -> "the app crashed\n$stackTrace"
     }
 
     private companion object {
