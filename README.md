@@ -5,7 +5,7 @@
 # Kotlin Go
 
 **Your Android Compose app on your phone, live from your computer.**<br>
-Save a Kotlin file and it is running on the phone about a second later. No USB cable, no APK per change.
+Save a Kotlin file and it is running on the phone a few seconds later. No USB cable, no APK per change.
 
 [![Latest release](https://img.shields.io/github/v/release/Rudrasamadhiya/kotlin-go?label=release&color=8B3BE0)](https://github.com/Rudrasamadhiya/kotlin-go/releases/latest)
 [![CI](https://github.com/Rudrasamadhiya/kotlin-go/actions/workflows/ci.yml/badge.svg)](https://github.com/Rudrasamadhiya/kotlin-go/actions/workflows/ci.yml)
