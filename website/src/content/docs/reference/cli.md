@@ -29,7 +29,7 @@ is read from its own Gradle build; nothing is installed on the phone.
 **Fast restarts.** What Gradle reported is kept in `.kotlingo/gradle-model.json`. While no build file
 (`*.gradle.kts`, `*.gradle`, version catalogs, `gradle.properties`, `buildSrc`) changes, `kotlingo start`
 skips Gradle and is ready in a few seconds. The app's compiled code and DEX are kept too, so a restart with
-no code changes builds in well under a second. Run with `--refresh` after changing something Gradle
+no code changes compiles no Kotlin: it only compiles the app's resources again, which takes a few seconds. Run with `--refresh` after changing something Gradle
 generates code from that is not a build file.
 
 **When a build fails**, the terminal shows the first 5 errors, grouped by cause with a one-line hint for
