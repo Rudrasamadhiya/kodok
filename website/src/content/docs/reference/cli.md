@@ -87,8 +87,8 @@ way of running the app and how to fix it:
 - this computer: an older `kodok` than the newest release, the Java in use, the Android SDK and the
   parts it lacks, phones adb sees over USB, the Wi-Fi address the phone reaches, and whether port 8081 is free;
 - the project, found or not, and the app's Kotlin version, compileSdk and minSdk;
-- in the Kodok app: Gradle plugins that write code (Hilt, Firebase), native code, Java files (a generated
-  `BuildConfig` is converted, so it is fine), libraries with services or receivers, libraries newer than Kodok's;
+- in the Kodok app: Gradle plugins that write code (Hilt, Firebase), native code, a first screen written in
+  Java, libraries with services or receivers, libraries newer than Kodok's;
 - as a development build: Kotlin 2.1 or newer and compileSdk 34 or newer.
 
 It ends with how to run the app: `kodok start`, or a development build. It exits with 1 when a problem

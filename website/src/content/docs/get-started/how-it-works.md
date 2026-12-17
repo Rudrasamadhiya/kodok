@@ -10,7 +10,8 @@ Your computer: kodok start                    Phone: Kodok app
 ─────────────────────────────                    ───────────────────
 Gradle describes the project (once)              Compose, AndroidX, CameraX… built in (the SDK)
 watch res/ ─► aapt2 (per folder, cached)         ◄── WebSocket: building / ready / errors
-watch src/ ─► compile changed files              
+watch src/ ─► compile changed files (Kotlin,      
+             then Java with javac)               
           ─► convert to Android code (D8)        
 libraries the app lacks ─► convert (once)        
           ─► parts named by SHA-256       ──────► download each part once, cache it,
@@ -41,7 +42,8 @@ Each library your app uses is sorted, the way Expo Go separates JavaScript from 
 ## Every save
 
 Only what changed is compiled. A file whose declarations stay the same is compiled alone; changed
-declarations also compile the files that use them. The phone downloads only new parts, named by their
+declarations also compile the files that use them. Java files are compiled again with `javac` whenever
+any code changed, since they may use any Kotlin class. The phone downloads only new parts, named by their
 SHA-256, and restarts your app's composition on the new code.
 
 ## Finding each other

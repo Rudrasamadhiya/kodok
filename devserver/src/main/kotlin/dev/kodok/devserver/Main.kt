@@ -237,7 +237,7 @@ private fun discover(folder: Path, runtime: RuntimeManifest, devClient: Boolean,
     val how = if (description.cached) "build files unchanged, Gradle not needed" else "with Gradle in ${shortTime(description.time)}"
     val others = description.modules.filter { it.isApplication && it.path != app.module }.map { it.path }
     val which = if (others.isEmpty()) "" else " · runs ${app.module}, not ${others.joinToString()}"
-    Console.success("Read ${description.modules.size} modules ($how)$which · first screen from ${app.launcher.source.fileName}")
+    Console.success("Read ${description.modules.size} modules ($how)$which · first screen from ${app.launcher?.source?.fileName ?: "the app's own activities"}")
     if (devClient) Console.raw("  For the app's development build: its own libraries and resources are in the installed APK")
     else Console.raw("  ${app.libraries.summary()}")
     return app.project

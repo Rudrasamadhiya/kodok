@@ -11,8 +11,11 @@ import kotlin.io.path.Path
 import kotlin.io.path.readText
 
 /** A Gradle project as Kodok runs it: every module's code compiled together, libraries planned. */
-/** [module]: the Gradle path of the app module that runs, like `:app`. */
-class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: LauncherEntry, val module: String) {
+/**
+ * [module]: the Gradle path of the app module that runs, like `:app`. [launcher] is null for a development
+ * build whose first screen Kodok can't read (Java, Views): that build starts the app's own activities.
+ */
+class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: LauncherEntry?, val module: String) {
 
     companion object {
         /**
@@ -35,7 +38,9 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
             val modules = allModules.filter { (!it.isApplication || it == app) && !(devClient && it.devClientCode) }
             val libraries = LibraryPlan.of(app, runtime)
             val sourceRoots = modules.flatMap { it.sourcePaths }.distinct()
-            val launcher = LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots)
+            val launcher = if (devClient) {
+                runCatching { LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots) }.getOrNull()
+            } else LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots)
 
             // Library modules and libraries first: the app's own resources override theirs.
             val resourceRoots = libraries.resourceFolders + modules.sortedBy { it.isApplication }.flatMap { it.resourceFolders }
@@ -46,7 +51,8 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
             val project = Project(
                 root = root,
                 name = AppLabel.of(Path(app.manifest!!), app.resourceFolders) ?: app.projectName,
-                entry = EntryFunction(launcher.packageName, LauncherEntry.FUNCTION_NAME, launcher.applicationFunction),
+                // Not called in a development build, which starts the app's own activities.
+                entry = EntryFunction(launcher?.packageName ?: app.namespace, LauncherEntry.FUNCTION_NAME, launcher?.applicationFunction),
                 sourceRoots = sourceRoots,
                 // A development build carries the app's resources and libraries itself.
                 resources = resourceRoots.takeIf { it.isNotEmpty() && !devClient }
@@ -58,7 +64,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 watchedRoots = modules.flatMap { it.editedSources + it.resourceFolders + it.assetFolders }.distinct(),
                 // A development build starts the app's own activities, so it needs no launcher. It has Gradle's BuildConfig
                 // in its APK, but the app's code still compiles against it here.
-                generators = (if (devClient) emptyMap() else mapOf(LauncherEntry.FILE_NAME to launcher::generate)) +
+                generators = (if (devClient || launcher == null) emptyMap() else mapOf(LauncherEntry.FILE_NAME to launcher::generate)) +
                     BuildConfigSource.find(sourceRoots).associate { java -> BuildConfigSource.fileName(java) to { BuildConfigSource.kotlin(java.readText())!! } },
                 buildTimePlugins = if (devClient) emptyList() else app.buildTimePlugins,
                 devClient = if (!devClient) null else DevClientTarget(

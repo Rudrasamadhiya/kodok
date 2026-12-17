@@ -13,7 +13,8 @@ a [development build](/kodok/build/development/):
 - **Build-time plugins**: Hilt (Dagger), Firebase's `google-services` plugin, other bytecode transforms.
 - **Firebase**: its SDKs check the package name and signing key of the installed app, which is Kodok's.
   Plain HTTP backends (Supabase, your own API, Ktor or OkHttp clients) work in Kodok.
-- **Java source files**: not compiled yet; Kotlin only.
+- **A first screen written in Java** (an activity with XML layouts or Views): the Kodok app starts a first
+  screen written in Kotlin with Compose. Java files anywhere else in the app are compiled with `javac`.
 - **Build file changes**: restart `kodok start`.
 
 Everything else (UI, navigation, ViewModels, networking, images, camera, media, local storage) works in

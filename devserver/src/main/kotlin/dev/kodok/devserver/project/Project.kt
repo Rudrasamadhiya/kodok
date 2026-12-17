@@ -1,6 +1,7 @@
 package dev.kodok.devserver.project
 
 import dev.kodok.devserver.build.entryAdapterSource
+import dev.kodok.devserver.discovery.BuildConfigSource
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -19,7 +20,7 @@ private data class ProjectFile(
     val name: String,
     /** Fully qualified `@Composable` function that draws the whole app, like `com.example.App`. */
     val entry: String,
-    /** Kotlin source folders, relative to the project root. */
+    /** Kotlin and Java source folders, relative to the project root. */
     val sources: List<String> = listOf("src"),
     /** Android resource folders, relative to the project root; later ones override earlier ones. */
     val res: List<String> = emptyList(),
@@ -114,9 +115,20 @@ class Project(
      */
     val workDir: Path = kodokFolder(root).let { if (devClient != null) it.resolve("dev-client").createDirectories() else it }
 
-    fun kotlinSources(): List<Path> = sourceRoots.flatMap { root ->
-        Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "kt" }.toList() }
-    }.sorted()
+    fun kotlinSources(): List<Path> = sources("kt")
+
+    /**
+     * The app's Java files. Left out: R.java, since Kodok makes the R classes from the resources, and each
+     * BuildConfig.java that Kodok writes again in Kotlin. A BuildConfig it can't rewrite is compiled as Java.
+     */
+    fun javaSources(): List<Path> {
+        val rewritten = BuildConfigSource.find(sourceRoots).toSet()
+        return sources("java").filterNot { it.fileName.toString() == "R.java" || it in rewritten }
+    }
+
+    private fun sources(extension: String): List<Path> = sourceRoots.filter(Path::isDirectory).flatMap { root ->
+        Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == extension }.toList() }
+    }.distinct().sorted()
 
     /** The generated sources as they should be now: the entry adapter, and whatever the project adds. */
     fun generatedSources(): Map<String, String> =
@@ -126,7 +138,7 @@ class Project(
 
     /** Whether a change to [file] can affect the build. */
     fun isBuildInput(file: Path): Boolean =
-        file.extension == "kt" || resources?.roots.orEmpty().any(file::startsWith)
+        file.extension == "kt" || file.extension == "java" || resources?.roots.orEmpty().any(file::startsWith)
 
     /** [file] as shown to the developer: relative to the project when it is inside it. */
     fun displayPath(file: Path): String {

@@ -7,6 +7,6 @@ import androidx.compose.runtime.Composable
 @Composable
 fun CounterButton(taps: Int, onTap: () -> Unit) {
     Button(onClick = onTap) {
-        Text(if (taps == 0) "Tap me" else "Tapped $taps times")
+        Text(TapLabel.of(taps))
     }
 }

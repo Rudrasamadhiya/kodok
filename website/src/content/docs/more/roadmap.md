@@ -6,7 +6,6 @@ sidebar:
 ---
 
 - **State kept across saves**, like Fast Refresh.
-- **Java sources.**
 - **Faster saves**: converting only the changed classes.
 - **Build file changes** picked up without a restart.
 - **MCP in development builds**, and short screen recordings for animations.

@@ -9,8 +9,9 @@ import kotlin.io.path.readText
 import kotlin.streams.asSequence
 
 /**
- * The `BuildConfig` Android's Gradle plugin writes in Java, written again in Kotlin: the Kodok
- * app compiles Kotlin only, and `BuildConfig.DEBUG` or `BuildConfig.VERSION_NAME` is in most apps.
+ * The `BuildConfig` Android's Gradle plugin writes in Java, written again in Kotlin, so it compiles with
+ * the app's Kotlin in one step; `BuildConfig.DEBUG` or `BuildConfig.VERSION_NAME` is in most apps. One
+ * this can't rewrite is compiled with the app's Java files.
  * Callers do not change: an object's `const val`s read the same from Kotlin and from Java.
  */
 internal object BuildConfigSource {
