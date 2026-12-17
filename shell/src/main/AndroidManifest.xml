@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Scanning the QR code kotlingo start prints. -->
+    <!-- Scanning the QR code kodok start prints. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Installs an app's development build, made on the PC, when the developer taps Install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -10,9 +10,9 @@
 
     <!-- The dev server is plain HTTP on the local network. -->
     <application
-        android:name=".KotlinGoApplication"
+        android:name=".KodokApplication"
         android:icon="@mipmap/kg_icon_primary_light"
-        android:label="Kotlin Go"
+        android:label="Kodok"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
@@ -34,12 +34,12 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <!-- kotlingo://192.168.1.5:8081 links, from the phone's camera or a browser, open that project. -->
+            <!-- kodok://192.168.1.5:8081 links, from the phone's camera or a browser, open that project. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="kotlingo" />
+                <data android:scheme="kodok" />
             </intent-filter>
         </activity>
 

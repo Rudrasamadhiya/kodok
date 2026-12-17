@@ -1,0 +1,80 @@
+// Kodok: builds an installable app from a project's own Gradle build, like an EAS build profile.
+// Applied by `kodok build <profile>` as `gradlew -I <this file> -Pkodok.profile=<profile> kodokBuild`;
+// the project's files are never changed.
+//
+//   development  the debug APK, with Kodok's dev client added: it loads code from `kodok start --dev-client`
+//   preview      the release APK, signed with the debug key when the project has no release signing yet
+//   production   the release App Bundle (AAB) for Google Play, signed as the project configures it
+//
+// The app module's `kodokBuild` prints KODOK_OUTPUT followed by the folder its outputs are in.
+
+def profile = gradle.startParameter.projectProperties['kodok.profile']
+// The Maven folder the dev client is published to, shipped with the dev server.
+def devClientRepo = profile == 'development' ? new File(gradle.startParameter.projectProperties['kodok.devClientDir']) : null
+
+if (devClientRepo != null) {
+    // Projects list their repositories in settings or in their build files; the folder goes in both places.
+    settingsEvaluated { settings ->
+        settings.dependencyResolutionManagement.repositories.maven { url = devClientRepo.toURI() }
+    }
+    allprojects { project ->
+        if (!project.gradle.settings.dependencyResolutionManagement.repositoriesMode.get().toString().contains('FAIL')) {
+            project.repositories.maven { url = devClientRepo.toURI() }
+        }
+    }
+}
+
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        def components = project.extensions.getByName('androidComponents')
+        def buildType = profile == 'development' ? 'debug' : 'release'
+
+        if (profile == 'preview') {
+            components.finalizeDsl { android ->
+                def release = android.buildTypes.getByName('release')
+                if (release.signingConfig == null) {
+                    release.signingConfig = android.signingConfigs.getByName('debug')
+                    println "KODOK_NOTE The project has no release signing, so the preview APK is signed with the debug key."
+                }
+            }
+        }
+
+        if (profile == 'development') {
+            // The dev server a build made from the phone connects to on its first start; empty, the
+            // dev client asks which one.
+            def devServer = gradle.startParameter.projectProperties['kodok.devServer'] ?: ''
+            components.onVariants(components.selector().withBuildType('debug')) { variant ->
+                variant.manifestPlaceholders.put('kodokDevServer', devServer)
+            }
+            // The dev client, for debug builds only: release builds never carry it. Its own
+            // dependencies (OkHttp, coroutines, serialization) come with it from Maven.
+            def version = new File(devClientRepo, 'dev/kodok/devclient').listFiles().findAll { it.isDirectory() }*.name.sort().last()
+            project.dependencies.add('debugImplementation', "dev.kodok:devclient:$version")
+            // The dev client loads new code with an API Android 7.0 added. Only this build is raised:
+            // the project's own builds keep its minSdk.
+            components.finalizeDsl { android ->
+                def minSdk = android.defaultConfig.minSdk
+                if (minSdk != null && minSdk < 24) {
+                    android.defaultConfig.minSdk = 24
+                    println "KODOK_NOTE The development build runs on Android 7.0 and newer (the app's minSdk is $minSdk)."
+                }
+            }
+        }
+
+        def wanted = project.findProperty('kodok.variant')
+        boolean chosen = false
+        components.onVariants(components.selector().withBuildType(buildType)) { variant ->
+            if (chosen || (wanted != null && variant.name != wanted)) return
+            chosen = true
+            def title = variant.name.capitalize()
+            project.tasks.register('kodokBuild') { task ->
+                task.dependsOn(profile == 'production' ? "bundle$title" : "assemble$title")
+                task.doLast {
+                    def outputs = new File(project.layout.buildDirectory.get().asFile, profile == 'production' ? "outputs/bundle/${variant.name}" : 'outputs/apk')
+                    println "KODOK_OUTPUT ${outputs.absolutePath}"
+                    println "KODOK_APPLICATION_ID ${variant.applicationId.get()}"
+                }
+            }
+        }
+    }
+}

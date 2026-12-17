@@ -6,12 +6,12 @@ sidebar:
 ---
 
 ```sh
-kotlingo build preview
+kodok build preview
 ```
 
-Runs your `assembleRelease` and writes `.kotlingo/dist/<applicationId>-preview.apk`. Then it shares the APK
+Runs your `assembleRelease` and writes `.kodok/dist/<applicationId>-preview.apk`. Then it shares the APK
 on your Wi-Fi: it prints a link and a QR code, and anyone on the same network can open it on their phone
-and install. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop sharing. Skip sharing with `--no-share`. It is shared from port 8101 up, so `kotlingo start` keeps 8081
+and install. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop sharing. Skip sharing with `--no-share`. It is shared from port 8101 up, so `kodok start` keeps 8081
 while you share.
 
 ## Signing

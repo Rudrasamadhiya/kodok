@@ -1,17 +1,17 @@
 ---
 title: Set up your agent
-description: Add the kotlingo MCP server to Claude Code, Cursor, VS Code and others.
+description: Add the kodok MCP server to Claude Code, Cursor, VS Code and others.
 sidebar:
   order: 2
 ---
 
-Run `kotlingo start` in your project first and open the project on the phone. Then add the MCP server
+Run `kodok start` in your project first and open the project on the phone. Then add the MCP server
 to your agent, **started in the project folder**.
 
 ## Claude Code
 
 ```sh
-claude mcp add kotlingo -- kotlingo mcp
+claude mcp add kodok -- kodok mcp
 ```
 
 ## Cursor
@@ -21,7 +21,7 @@ claude mcp add kotlingo -- kotlingo mcp
 ```json
 {
   "mcpServers": {
-    "kotlingo": { "command": "kotlingo", "args": ["mcp"] }
+    "kodok": { "command": "kodok", "args": ["mcp"] }
   }
 }
 ```
@@ -33,15 +33,15 @@ claude mcp add kotlingo -- kotlingo mcp
 ```json
 {
   "servers": {
-    "kotlingo": { "type": "stdio", "command": "kotlingo", "args": ["mcp"] }
+    "kodok": { "type": "stdio", "command": "kodok", "args": ["mcp"] }
   }
 }
 ```
 
 ## Any other MCP client
 
-Command `kotlingo`, arguments `mcp`, transport stdio, working directory your project. If you run the dev
-server on a fixed port, pass it: `kotlingo mcp --port 8083`.
+Command `kodok`, arguments `mcp`, transport stdio, working directory your project. If you run the dev
+server on a fixed port, pass it: `kodok mcp --port 8083`.
 
 ## Check
 

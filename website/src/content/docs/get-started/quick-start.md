@@ -5,19 +5,19 @@ sidebar:
   order: 2
 ---
 
-## 1. Install the Kotlin Go app
+## 1. Install the Kodok app
 
-On your phone, download the APK from [Download](/kotlin-go/download/) and open it. See
-[Install the app](/kotlin-go/get-started/install-app/) if Android asks questions.
+On your phone, download the APK from [Download](/kodok/download/) and open it. See
+[Install the app](/kodok/get-started/install-app/) if Android asks questions.
 
 ## 2. Install the CLI
 
-Run the installer for your computer from [Get Kotlin Go](/kotlin-go/go/). It brings its own Java and
-puts `kotlingo` on your PATH ([Install the CLI](/kotlin-go/get-started/install-cli/)). In a new terminal,
+Run the installer for your computer from [Get Kodok](/kodok/go/). It brings its own Java and
+puts `kodok` on your PATH ([Install the CLI](/kodok/get-started/install-cli/)). In a new terminal,
 check it:
 
 ```sh
-kotlingo
+kodok
 ```
 
 It prints its usage.
@@ -27,22 +27,22 @@ It prints its usage.
 In your Android project's folder (the one with `settings.gradle.kts`):
 
 ```sh
-kotlingo start
+kodok start
 ```
 
 The first start reads the project with Gradle (up to a minute on a big project), then builds. It prints
 a QR code and your project's links:
 
 ```
-  Kotlin Go · MyApp · SDK 1
-  Scan the code with the Kotlin Go app (or the phone's camera), or pick MyApp
+  Kodok · MyApp · SDK 1
+  Scan the code with the Kodok app (or the phone's camera), or pick MyApp
   under "On this network" in the app. The phone must be on the same Wi-Fi.
-    kotlingo://192.168.1.20:8081
+    kodok://192.168.1.20:8081
 ```
 
 ## 4. Open it on the phone
 
-Open Kotlin Go. Your project appears under **On this network** with its icon; tap it. Or tap
+Open Kodok. Your project appears under **On this network** with its icon; tap it. Or tap
 **Scan QR code** and scan the terminal. Your app's first screen opens.
 
 ## 5. Edit and save
@@ -51,6 +51,6 @@ Change some text in a composable and save. The phone shows **Building…** for a
 
 ## Next
 
-- [Open on your phone](/kotlin-go/develop/open-on-phone/): every way to connect.
-- [Dev menu](/kotlin-go/develop/dev-menu/): reload, reconnect, go home.
-- [Libraries](/kotlin-go/develop/libraries/): what runs in the app, and what needs a development build.
+- [Open on your phone](/kodok/develop/open-on-phone/): every way to connect.
+- [Dev menu](/kodok/develop/dev-menu/): reload, reconnect, go home.
+- [Libraries](/kodok/develop/libraries/): what runs in the app, and what needs a development build.

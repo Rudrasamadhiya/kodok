@@ -87,8 +87,8 @@ def main():
         for number, variant in enumerate(VARIANTS, start=1):
             art = Art()
             body = art.rocket(variant, mode)
-            (OUT / mode / f"kotlin-go-{number:02d}-{variant}.svg").write_text(
-                art.svg(108, 108, body, f"Kotlin Go {variant} rocket"), encoding="utf-8")
+            (OUT / mode / f"kodok-{number:02d}-{variant}.svg").write_text(
+                art.svg(108, 108, body, f"Kodok {variant} rocket"), encoding="utf-8")
     print("wrote", len(list(OUT.glob("**/*.svg"))), "icons")
 
 

@@ -1,15 +1,15 @@
 #!/bin/sh
-# Installs the kotlingo CLI on macOS or Linux, with its own Java:
-#   curl -fsSL https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.sh | sh
-# Installs into ~/.kotlingo/cli and links ~/.local/bin/kotlingo; nothing needs administrator rights.
-#   KOTLINGO_VERSION=0.2.0       installs that version instead of the latest
-#   KOTLINGO_NO_MODIFY_PATH=1    leaves your shell profile alone (as unticking "Add kotlingo to PATH" on Windows)
+# Installs the kodok CLI on macOS or Linux, with its own Java:
+#   curl -fsSL https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.sh | sh
+# Installs into ~/.kodok/cli and links ~/.local/bin/kodok; nothing needs administrator rights.
+#   KODOK_VERSION=0.2.0       installs that version instead of the latest
+#   KODOK_NO_MODIFY_PATH=1    leaves your shell profile alone (as unticking "Add kodok to PATH" on Windows)
 # It shows the same steps as the Windows and macOS installers. In a colour terminal they tick off beside
-# the Kotlin Go rocket, which hovers with a flickering flame while it works, as in the phone app.
+# the Kodok rocket, which hovers with a flickering flame while it works, as in the phone app.
 set -eu
 
-repo="Rudrasamadhiya/kotlin-go"
-home_dir="$HOME/.kotlingo/cli"
+repo="Rudrasamadhiya/kodok"
+home_dir="$HOME/.kodok/cli"
 bin_dir="$HOME/.local/bin"
 
 # ---- Look ----------------------------------------------------------------------------------------------
@@ -35,7 +35,7 @@ art=
 # three sizes: QUADRANT (2 x 2 per character, in every font), SEXTANT (2 x 3) and OCTANT (2 x 4), for
 # the terminals that draw those themselves. <size>_FLYING, the blue rocket flying (it hovers,
 # its flame flickers, stars stream past), a tenth of a second each; <size>_LEAVING, its pixels going out;
-# <size>_TYPING, the main Kotlin Go icon typed in behind a cursor; <size>_SPIN, the icon turned round in steps, played in SPIN_ORDER. ROCKET_COLOURS: letters, true colour,
+# <size>_TYPING, the main Kodok icon typed in behind a cursor; <size>_SPIN, the icon turned round in steps, played in SPIN_ORDER. ROCKET_COLOURS: letters, true colour,
 # xterm-256 fallback. Frames are split by spaces and rows by "/"; a capital sets the colour, a small
 # letter the background, "~" clears the background, "_" is an empty character.
 ROCKET_COLOURS='Aa:2a1549:17 Bb:112b7b:18 Cc:311e68:53 Dd:17368b:24 Ee:3f2b87:54 Ff:652eaa:55 Gg:7b2d45:89 Hh:2b469c:25 Ii:404db7:61 Jj:883cd6:98 Kk:2352c1:25 Ll:5c6096:60 Mn:2e62cf:26 No:a3376d:131 Op:b25138:131 Pq:3a70dd:62 Qr:d64764:167 Rs:4b81bf:67 St:ec7b44:209 Tu:4481ed:69 Uv:5491ed:69 Vw:69a3f3:75 Wx:7fc2f9:111 Xy:b0dbfe:153 Yz:e8e0ff:189'
@@ -98,7 +98,7 @@ pose=
 drawn=
 draw() {
   eval "rocket=\$${pose:-rocket_$tick}"
-  text=$(printf '\n%s\n%s\n\n%s%s' "$bold""Kotlin Go""$reset" "$dim""Native Android at the speed of save""$reset" "$steps" "${1:-}")
+  text=$(printf '\n%s\n%s\n\n%s%s' "$bold""Kodok""$reset" "$dim""Native Android at the speed of save""$reset" "$steps" "${1:-}")
   [ -z "$drawn" ] || printf '\033[%dA' "$CARD_LINES"
   printf '%s\n%s\n' "$rocket" "$text" | awk -v n="$CARD_LINES" 'NR <= n { r[NR] = $0; next } { t[++m] = $0 }
     END { for (i = 1; i <= n; i++) printf "  %s   %s\033[K\n", r[i], t[i] }'
@@ -166,7 +166,7 @@ if [ -n "$art" ]; then
   printf '\n\033[?25l'
   draw
 else
-  printf '\n  %sKotlin Go%s\n  %sNative Android at the speed of save%s\n\n' "$violet$bold" "$reset" "$dim" "$reset"
+  printf '\n  %sKodok%s\n  %sNative Android at the speed of save%s\n\n' "$violet$bold" "$reset" "$dim" "$reset"
 fi
 
 # ---- Which build -------------------------------------------------------------------------------------
@@ -178,20 +178,20 @@ esac
 case "$(uname -m)" in
   x86_64 | amd64) arch=x64 ;;
   arm64 | aarch64) arch=arm64 ;;
-  *) fail "There is no kotlingo build for $(uname -m) processors." ;;
+  *) fail "There is no kodok build for $(uname -m) processors." ;;
 esac
 # The Linux build (its Java and the Android build tools) needs the GNU C library, which Ubuntu, Debian,
 # Fedora, RHEL, Arch, openSUSE and Mint have; Alpine uses musl instead.
 if [ "$os" = linux ] && ! { getconf GNU_LIBC_VERSION >/dev/null 2>&1 || ldd --version 2>&1 | grep -qi 'gnu\|glibc'; }; then
-  fail "kotlingo needs a Linux with the GNU C library (glibc), such as Ubuntu, Debian or Fedora; Alpine is not supported."
+  fail "kodok needs a Linux with the GNU C library (glibc), such as Ubuntu, Debian or Fedora; Alpine is not supported."
 fi
-# What this script and kotlingo's own start script use. Desktops have them all; minimal container images
+# What this script and kodok's own start script use. Desktops have them all; minimal container images
 # (openSUSE, Amazon Linux) can lack awk or xargs.
 missing=
 for tool in curl tar gzip awk sed xargs; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
 [ -z "$missing" ] || fail "Missing:$missing. Install with your package manager (awk: gawk, xargs: findutils), then run this again."
 
-version=${KOTLINGO_VERSION:-}
+version=${KODOK_VERSION:-}
 if [ -z "$version" ]; then
   # The latest release page redirects to its tag, so no API call (or token) is needed.
   run_step "Finding the latest version" "" "" sh -c 'curl -fsSLI -o /dev/null -w "%{url_effective}" "$1" > "$2"' _ \
@@ -200,11 +200,11 @@ if [ -z "$version" ]; then
   version=$(sed 's#.*/tag/v##' "$work/latest")
 fi
 [ -n "$version" ] || fail "Could not find the latest version."
-archive="kotlingo-$version-$os-$arch.tar.gz"
+archive="kodok-$version-$os-$arch.tar.gz"
 base="https://github.com/$repo/releases/download/v$version"
-headers=$(curl -fsLI "$base/$archive") || fail "There is no Kotlin Go CLI $version for $os_name ($arch): see https://github.com/$repo/releases"
+headers=$(curl -fsLI "$base/$archive") || fail "There is no Kodok CLI $version for $os_name ($arch): see https://github.com/$repo/releases"
 total=$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }')
-done_step "Kotlin Go CLI $version for $os_name ($arch)"
+done_step "Kodok CLI $version for $os_name ($arch)"
 
 # ---- Download and check ------------------------------------------------------------------------------
 start=$(date +%s)
@@ -231,15 +231,15 @@ run_step "Installing into $pretty_home" "" "" tar -xzf "$work/$archive" -C "$hom
 rm -rf "$home_dir"
 mv "$home_dir.new" "$home_dir"
 mkdir -p "$bin_dir"
-ln -sf "$home_dir/bin/kotlingo" "$bin_dir/kotlingo"
+ln -sf "$home_dir/bin/kodok" "$bin_dir/kodok"
 done_step "Installed into $pretty_home" "$(took "$start")"
 
 # ---- PATH --------------------------------------------------------------------------------------------
 new_terminal=
 case ":$PATH:" in
   *":$bin_dir:"*)
-    done_step "kotlingo is on your PATH"
-    path_summary="$green$ok$reset kotlingo is on your PATH"
+    done_step "kodok is on your PATH"
+    path_summary="$green$ok$reset kodok is on your PATH"
     ;;
   *)
     profile="$HOME/.profile"
@@ -249,22 +249,22 @@ case ":$PATH:" in
       */bash) profile="$HOME/.bashrc" ;;
       # fish (CachyOS's and Garuda's own shell) reads neither ~/.profile nor export lines.
       */fish)
-        profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/kotlingo.fish"
+        profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/kodok.fish"
         path_line='contains $HOME/.local/bin $PATH; or set -gx PATH $HOME/.local/bin $PATH'
         ;;
     esac
     pretty_profile=$(printf '%s' "$profile" | sed "s#^$HOME#~#")
-    if [ -n "${KOTLINGO_NO_MODIFY_PATH:-}" ]; then
+    if [ -n "${KODOK_NO_MODIFY_PATH:-}" ]; then
       note_step "PATH unchanged: add ~/.local/bin to it"
       path_summary="$dim- PATH unchanged: add ~/.local/bin to it$reset"
     elif grep -qs '.local/bin' "$profile"; then
-      done_step "kotlingo is on your PATH" "(from $pretty_profile)"
-      path_summary="$green$ok$reset kotlingo is on your PATH (from $pretty_profile)"
+      done_step "kodok is on your PATH" "(from $pretty_profile)"
+      path_summary="$green$ok$reset kodok is on your PATH (from $pretty_profile)"
       new_terminal=1
     else
       mkdir -p "$(dirname "$profile")"
-      printf '\n# Added by the kotlingo installer\n%s\n' "$path_line" >> "$profile"
-      done_step "Added kotlingo to your PATH" "(in $pretty_profile)"
+      printf '\n# Added by the kodok installer\n%s\n' "$path_line" >> "$profile"
+      done_step "Added kodok to your PATH" "(in $pretty_profile)"
       path_summary="$green$ok$reset Added to your PATH (in $pretty_profile)"
       new_terminal=1
     fi
@@ -274,10 +274,10 @@ esac
 # ---- Finish ------------------------------------------------------------------------------------------
 if [ -n "$new_terminal" ]; then next="Open a new terminal in your project and run:"; else next="In your Android project, run:"; fi
 if [ -z "$art" ]; then
-  printf '\n  %sWelcome to Kotlin Go%s: kotlingo %s is installed.\n\n  %s\n\n' "$bold" "$reset" "$version" "$next"
-  printf '      %skotlingo start%s\n\n' "$violet$bold" "$reset"
-  printf '  Then open the Kotlin Go app on your phone and pick your project.\n'
-  printf '  %sQuick start: https://rudrasamadhiya.github.io/kotlin-go/get-started/quick-start/%s\n\n' "$dim" "$reset"
+  printf '\n  %sWelcome to Kodok%s: kodok %s is installed.\n\n  %s\n\n' "$bold" "$reset" "$version" "$next"
+  printf '      %skodok start%s\n\n' "$violet$bold" "$reset"
+  printf '  Then open the Kodok app on your phone and pick your project.\n'
+  printf '  %sQuick start: https://rudrasamadhiya.github.io/kodok/get-started/quick-start/%s\n\n' "$dim" "$reset"
   exit 0
 fi
 
@@ -290,14 +290,14 @@ done
 
 # ...and the card becomes the welcome box: the main icon is typed in, then spins as the welcome appears.
 welcome=$(printf '\n%s\n%s\n\n%s\n%s\n\n%s\n\n%s\n%s\n%s' \
-  "$bold""Welcome to Kotlin Go""$reset" \
+  "$bold""Welcome to Kodok""$reset" \
   "$dim""Native Android at the speed of save""$reset" \
-  "$green$ok$reset kotlingo $version installed, Java included" \
+  "$green$ok$reset kodok $version installed, Java included" \
   "$path_summary" \
   "$violet$italic“Write Compose. Hit save. Watch it fly.”$reset" \
   "$next" \
-  "  $violet${bold}kotlingo start$reset" \
-  "$dim""Then pick your project in the Kotlin Go app.""$reset")
+  "  $violet${bold}kodok start$reset" \
+  "$dim""Then pick your project in the Kodok app.""$reset")
 rule=$(awk 'BEGIN { for (n = 0; n < 75; n++) printf "─" }')
 boxed=
 # Draws the box with an icon frame and the first $2 lines of the welcome.
@@ -324,4 +324,4 @@ for frame in $SPIN_ORDER; do
   eval "draw_box \"\$spin_$frame\" $((step * CARD_LINES / spins))"
   sleep 0.05
 done
-printf '\n  %sQuick start: https://rudrasamadhiya.github.io/kotlin-go/get-started/quick-start/%s\n\n' "$dim" "$reset"
+printf '\n  %sQuick start: https://rudrasamadhiya.github.io/kodok/get-started/quick-start/%s\n\n' "$dim" "$reset"

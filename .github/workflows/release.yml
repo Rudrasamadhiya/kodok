@@ -1,8 +1,8 @@
-# Builds everything a Kotlin Go release ships and puts it in a draft release:
-#   - kotlin-go-<version>.apk, signed with the release key (repository secrets, see RELEASING.md)
-#   - kotlin-go-<version>-play.aab, the Google Play version (no permission to install apps), signed with
+# Builds everything a Kodok release ships and puts it in a draft release:
+#   - kodok-<version>.apk, signed with the release key (repository secrets, see RELEASING.md)
+#   - kodok-<version>-play.aab, the Google Play version (no permission to install apps), signed with
 #     the same key as Play's upload key
-#   - the kotlingo CLI, with its own Java, for Windows, macOS and Linux:
+#   - the kodok CLI, with its own Java, for Windows, macOS and Linux:
 #       Windows setup .exe and .zip, macOS .pkg (arm64, x64), Linux and macOS .tar.gz
 #   - install.sh (curl | sh) and install.ps1 (irm | iex)
 #   - SHA256SUMS.txt
@@ -34,7 +34,7 @@ jobs:
       - id: version
         name: Read the version and check the tag
         run: |
-          version=$(sed -n 's/^kotlingo = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+          version=$(sed -n 's/^kodok = "\(.*\)"/\1/p' gradle/libs.versions.toml)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version in gradle/libs.versions.toml"
@@ -68,13 +68,13 @@ jobs:
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
             --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
-            --out "dist/kotlin-go-$VERSION.apk" shell/build/outputs/apk/release/*-unsigned.apk
-          "$apksigner" verify --print-certs "dist/kotlin-go-$VERSION.apk" | head -3
+            --out "dist/kodok-$VERSION.apk" shell/build/outputs/apk/release/*-unsigned.apk
+          "$apksigner" verify --print-certs "dist/kodok-$VERSION.apk" | head -3
           # App Bundles are signed as jars; Play signs the APKs it makes from them with its own key.
           jarsigner -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD \
             -sigalg SHA256withRSA -digestalg SHA-256 \
-            -signedjar "dist/kotlin-go-$VERSION-play.aab" shell/build/outputs/bundle/play/*.aab "$KEY_ALIAS"
-          jarsigner -verify "dist/kotlin-go-$VERSION-play.aab" | tail -1
+            -signedjar "dist/kodok-$VERSION-play.aab" shell/build/outputs/bundle/play/*.aab "$KEY_ALIAS"
+          jarsigner -verify "dist/kodok-$VERSION-play.aab" | tail -1
           rm "$RUNNER_TEMP/release.jks"
       - name: No release key
         if: env.HAS_KEY != 'true'
@@ -84,7 +84,7 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          cp shell/build/outputs/apk/release/*-unsigned.apk "dist/kotlin-go-$VERSION-unsigned.apk"
+          cp shell/build/outputs/apk/release/*-unsigned.apk "dist/kodok-$VERSION-unsigned.apk"
       - uses: actions/upload-artifact@v5
         with:
           name: apk
@@ -104,7 +104,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      NAME: kotlingo-${{ needs.version.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}
+      NAME: kodok-${{ needs.version.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}
     defaults:
       run:
         shell: bash
@@ -117,35 +117,35 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       # Not every runner image has an Android SDK (Linux arm64 has none); the CLI's runtime manifest is
-      # read from the SDK the Kotlin Go app is built with. Only platform-tools: the action's default list
+      # read from the SDK the Kodok app is built with. Only platform-tools: the action's default list
       # still names "tools", which Google removed; Gradle fetches the platform it needs itself.
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
       - name: Build the CLI with its own Java
-        run: ./gradlew :devserver:installDist -Pkotlingo.bundleJava=true --console=plain
+        run: ./gradlew :devserver:installDist -Pkodok.bundleJava=true --console=plain
       # The start scripts try the bundled Java before JAVA_HOME, so this runs on it.
       - name: Smoke test (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          $out = & devserver\build\install\kotlingo\bin\kotlingo.bat 2>&1 | Out-String
-          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
-          if (-not (Test-Path devserver\build\install\kotlingo\runtime\bin\java.exe)) { 'No bundled Java'; exit 1 }
+          $out = & devserver\build\install\kodok\bin\kodok.bat 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kodok start') { $out; exit 1 }
+          if (-not (Test-Path devserver\build\install\kodok\runtime\bin\java.exe)) { 'No bundled Java'; exit 1 }
           $global:LASTEXITCODE = 0
       - name: Smoke test
         if: matrix.os != 'windows'
         run: |
-          out=$(devserver/build/install/kotlingo/bin/kotlingo 2>&1 || true)
-          grep -q "Usage: kotlingo start" <<< "$out" || { echo "$out"; exit 1; }
-          [ -x devserver/build/install/kotlingo/runtime/bin/java ] || { echo "No bundled Java"; exit 1; }
+          out=$(devserver/build/install/kodok/bin/kodok 2>&1 || true)
+          grep -q "Usage: kodok start" <<< "$out" || { echo "$out"; exit 1; }
+          [ -x devserver/build/install/kodok/runtime/bin/java ] || { echo "No bundled Java"; exit 1; }
       - name: Archive
         run: |
           mkdir -p dist
           if [ "${{ matrix.os }}" = windows ]; then
-            pwsh -Command "Compress-Archive -Path devserver/build/install/kotlingo -DestinationPath dist/$NAME.zip"
+            pwsh -Command "Compress-Archive -Path devserver/build/install/kodok -DestinationPath dist/$NAME.zip"
           else
-            tar -czf "dist/$NAME.tar.gz" -C devserver/build/install kotlingo
+            tar -czf "dist/$NAME.tar.gz" -C devserver/build/install kodok
           fi
       - name: Windows installer
         if: matrix.os == 'windows'
@@ -158,14 +158,14 @@ jobs:
           Pop-Location
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
-          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\devserver\build\install\kotlingo" "/DOutputDir=$PWD\dist" installer\windows\kotlingo.iss
+          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\devserver\build\install\kodok" "/DOutputDir=$PWD\dist" installer\windows\kodok.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: macOS installer
         if: matrix.os == 'macos'
         run: |
           # The installer's pictures, from the brand icons.
           (cd installer && npm install --no-save --no-package-lock sharp && node make-art.mjs macos)
-          installer/macos/build-pkg.sh "$VERSION" devserver/build/install/kotlingo "${{ matrix.arch }}" dist
+          installer/macos/build-pkg.sh "$VERSION" devserver/build/install/kodok "${{ matrix.arch }}" dist
       - uses: actions/upload-artifact@v5
         with:
           name: cli-${{ matrix.os }}-${{ matrix.arch }}
@@ -208,12 +208,12 @@ jobs:
           path: release/v${{ needs.version.outputs.version }}
       - name: install.sh on ${{ matrix.image }} (${{ matrix.arch }})
         run: |
-          (cd "release/v$VERSION" && sha256sum kotlingo-*.tar.gz > SHA256SUMS.txt)
+          (cd "release/v$VERSION" && sha256sum kodok-*.tar.gz > SHA256SUMS.txt)
           # The same script, downloading from this runner instead of the GitHub release.
           sed 's#https://github.com/$repo/releases/download/v$version#http://127.0.0.1:8799/v$version#' installer/install.sh > release/install.sh
           cat > release/check.sh <<'EOF'
           set -e
-          # Minimal images may lack some of the tools install.sh and kotlingo use. The installer must name
+          # Minimal images may lack some of the tools install.sh and kodok use. The installer must name
           # them; then they are installed with the package manager, as people would. Only the missing ones:
           # Amazon Linux's curl-minimal conflicts with its full curl.
           need=""
@@ -234,14 +234,14 @@ jobs:
           # also an update over the first install.
           sh /release/install.sh | cat
           sh /release/install.sh
-          "$HOME/.local/bin/kotlingo" | grep -q "Usage: kotlingo start"
+          "$HOME/.local/bin/kodok" | grep -q "Usage: kodok start"
           grep -q '.local/bin' "$HOME/.bashrc"
-          echo "kotlingo runs on $(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -m))"
+          echo "kodok runs on $(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -m))"
           EOF
           (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
           set +e
-          out=$(docker run --rm -t --network host -v "$PWD/release:/release:ro" -e KOTLINGO_VERSION="$VERSION" -e SHELL=/bin/bash \
+          out=$(docker run --rm -t --network host -v "$PWD/release:/release:ro" -e KODOK_VERSION="$VERSION" -e SHELL=/bin/bash \
             -e LANG=C.UTF-8 -e TERM=xterm-256color "${{ matrix.image }}" sh /release/check.sh 2>&1)
           status=$?
           set -e
@@ -264,7 +264,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      KOTLINGO_VERSION: ${{ needs.version.outputs.version }}
+      KODOK_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -273,7 +273,7 @@ jobs:
           path: release/v${{ needs.version.outputs.version }}
       - name: install.sh on macOS (${{ matrix.arch }})
         run: |
-          (cd "release/v$VERSION" && shasum -a 256 kotlingo-*.tar.gz > SHA256SUMS.txt)
+          (cd "release/v$VERSION" && shasum -a 256 kodok-*.tar.gz > SHA256SUMS.txt)
           sed 's#https://github.com/$repo/releases/download/v$version#http://127.0.0.1:8799/v$version#' installer/install.sh > release/install.sh
           (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
@@ -285,8 +285,8 @@ jobs:
           grep -q '.local/bin' "$HOME/.zshrc"
           # Piped into a log: plain lines, an update over the first install.
           SHELL=/bin/zsh sh release/install.sh | cat
-          "$HOME/.local/bin/kotlingo" 2>&1 | grep -q "Usage: kotlingo start"
-          echo "kotlingo runs on macOS $(sw_vers -productVersion) ($(uname -m))"
+          "$HOME/.local/bin/kodok" 2>&1 | grep -q "Usage: kodok start"
+          echo "kodok runs on macOS $(sw_vers -productVersion) ($(uname -m))"
 
   # install.ps1 the ways people run it on Windows: irm | iex in Windows PowerShell 5.1 and in PowerShell 7,
   # and from Command Prompt through powershell.
@@ -295,7 +295,7 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      KOTLINGO_VERSION: ${{ needs.version.outputs.version }}
+      KODOK_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -305,7 +305,7 @@ jobs:
       - name: Serve the release from this runner
         shell: pwsh
         run: |
-          $zip = "kotlingo-$env:VERSION-windows-x64.zip"
+          $zip = "kodok-$env:VERSION-windows-x64.zip"
           $hash = (Get-FileHash "release/v$env:VERSION/$zip" -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD/release/v$env:VERSION/SHA256SUMS.txt", "$hash  $zip`n")
           $script = (Get-Content -Raw installer/install.ps1).Replace('https://github.com/$repo/releases/download/v$version', 'http://127.0.0.1:8799/v$version')
@@ -316,26 +316,26 @@ jobs:
         shell: powershell
         run: |
           irm http://127.0.0.1:8799/install.ps1 | iex
-          $out = & "$env:LOCALAPPDATA\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | Out-String
-          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
-          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*Programs\kotlingo\bin*') { 'Not added to PATH'; exit 1 }
+          $out = & "$env:LOCALAPPDATA\Programs\kodok\bin\kodok.bat" 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kodok start') { $out; exit 1 }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*Programs\kodok\bin*') { 'Not added to PATH'; exit 1 }
           $global:LASTEXITCODE = 0
       - name: PowerShell 7, leaving PATH alone
         shell: pwsh
         env:
-          KOTLINGO_NO_MODIFY_PATH: 1
+          KODOK_NO_MODIFY_PATH: 1
         run: |
-          Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\kotlingo"
+          Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\kodok"
           irm http://127.0.0.1:8799/install.ps1 | iex
-          $out = & "$env:LOCALAPPDATA\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | Out-String
-          if ($out -notmatch 'Usage: kotlingo start') { $out; exit 1 }
+          $out = & "$env:LOCALAPPDATA\Programs\kodok\bin\kodok.bat" 2>&1 | Out-String
+          if ($out -notmatch 'Usage: kodok start') { $out; exit 1 }
           $global:LASTEXITCODE = 0
       - name: Command Prompt
         shell: cmd
         run: |
-          rmdir /s /q "%LOCALAPPDATA%\Programs\kotlingo"
+          rmdir /s /q "%LOCALAPPDATA%\Programs\kodok"
           powershell -NoProfile -ExecutionPolicy Bypass -Command "irm http://127.0.0.1:8799/install.ps1 | iex"
-          call "%LOCALAPPDATA%\Programs\kotlingo\bin\kotlingo.bat" 2>&1 | findstr /c:"Usage: kotlingo start"
+          call "%LOCALAPPDATA%\Programs\kodok\bin\kodok.bat" 2>&1 | findstr /c:"Usage: kodok start"
 
   release:
     if: github.ref_type == 'tag'
@@ -359,4 +359,4 @@ jobs:
           jq -r --arg v "$VERSION" '.releases[] | select(.version == $v) | .notes[] | "- " + .' website/src/data/releases.json > notes.md
           [ -s notes.md ] || { echo "::error::No notes for $VERSION in website/src/data/releases.json"; exit 1; }
       - name: Draft release
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Kotlin Go $VERSION" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Kodok $VERSION" --notes-file notes.md

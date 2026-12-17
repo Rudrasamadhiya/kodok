@@ -1,4 +1,4 @@
-# Contributing to Kotlin Go
+# Contributing to Kodok
 
 Thanks for helping. Bug reports, docs fixes, new SDK libraries and code are all welcome. This page says
 how to get a change merged without surprises.
@@ -18,10 +18,10 @@ You need JDK 17+, the Android SDK, an Android phone or emulator (Android 8.1, AP
 for the docs site, Node 22.
 
 ```
-git clone https://github.com/Rudrasamadhiya/kotlin-go.git
-cd kotlin-go
-gradlew :shell:installDebug          # the Kotlin Go app, on a connected phone
-gradlew :devserver:installDist       # the kotlingo command
+git clone https://github.com/Rudrasamadhiya/kodok.git
+cd kodok
+gradlew :shell:installDebug          # the Kodok app, on a connected phone
+gradlew :devserver:installDist       # the kodok command
 gradlew :devserver:run --args="start examples/hello"
 ```
 
@@ -30,7 +30,7 @@ The docs site lives in `website/`:
 ```
 cd website
 npm ci
-npm run dev                          # http://localhost:4321/kotlin-go/
+npm run dev                          # http://localhost:4321/kodok/
 ```
 
 ## What goes where
@@ -38,9 +38,9 @@ npm run dev                          # http://localhost:4321/kotlin-go/
 | Folder | What it is |
 |---|---|
 | `protocol` | Messages between PC and phone, shared by both sides. |
-| `api` | `KotlinGoEntry`, the one interface the shell calls. |
+| `api` | `KodokEntry`, the one interface the shell calls. |
 | `shell` | The phone app. |
-| `devserver` | The PC side, `kotlingo`. |
+| `devserver` | The PC side, `kodok`. |
 | `client`, `devclient` | The development client for apps that need a real build. |
 | `installer` | The Windows and macOS installers and the one-line install scripts; built by `.github/workflows/release.yml`. |
 | `website` | The docs site. SDK and release pages are generated from `website/src/data/`. |
@@ -78,7 +78,7 @@ npm run dev                          # http://localhost:4321/kotlin-go/
 
 ## License
 
-Kotlin Go is under the [Apache License 2.0](LICENSE). By sending a contribution you agree that it is
+Kodok is under the [Apache License 2.0](LICENSE). By sending a contribution you agree that it is
 licensed under the same terms (section 5 of the license), and that you have the right to submit it.
 
 ## Conduct

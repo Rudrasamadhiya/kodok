@@ -1,6 +1,6 @@
 ---
 title: Install the CLI
-description: Install the kotlingo command on Windows, macOS or Linux. No Java, Android Studio or PATH setup needed.
+description: Install the kodok command on Windows, macOS or Linux. No Java, Android Studio or PATH setup needed.
 sidebar:
   order: 3
 ---
@@ -9,50 +9,50 @@ import CliDownload from '../../../components/CliDownload.astro';
 
 <CliDownload />
 
-The download brings its own Java, and the first time you run it `kotlingo` sets up the Android SDK parts it
+The download brings its own Java, and the first time you run it `kodok` sets up the Android SDK parts it
 needs. You don't need to install Java or Android Studio, or set `PATH`, `JAVA_HOME` or `ANDROID_HOME` yourself.
 
 Then run the file you downloaded:
 
-- **Windows:** open the `.exe` and click through. It installs for your user only and adds `kotlingo` to your PATH.
-- **macOS:** open the `.pkg`. It installs into `/usr/local/lib/kotlingo` and links `/usr/local/bin/kotlingo`.
-- **Linux:** unpack the `.tar.gz` anywhere; the command is `bin/kotlingo`. The one-line install below does this for you.
+- **Windows:** open the `.exe` and click through. It installs for your user only and adds `kodok` to your PATH.
+- **macOS:** open the `.pkg`. It installs into `/usr/local/lib/kodok` and links `/usr/local/bin/kodok`.
+- **Linux:** unpack the `.tar.gz` anywhere; the command is `bin/kodok`. The one-line install below does this for you.
 
-Open a **new** terminal and run `kotlingo`. It prints its usage.
+Open a **new** terminal and run `kodok`. It prints its usage.
 
 ## One-line install
 
 If you prefer a terminal, these install the latest release and check its SHA-256 checksum. No
 administrator rights or `sudo` are needed.
 
-**Windows, PowerShell** (installs into `%LOCALAPPDATA%\Programs\kotlingo` and adds its `bin` to your PATH):
+**Windows, PowerShell** (installs into `%LOCALAPPDATA%\Programs\kodok` and adds its `bin` to your PATH):
 ```powershell
-irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex
+irm https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.ps1 | iex
 ```
 
 **Windows, Command Prompt** (the same installer, run through PowerShell):
 ```bat
-powershell -c "irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex"
+powershell -c "irm https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.ps1 | iex"
 ```
 
-**macOS and Linux** (installs into `~/.kotlingo/cli`, links `~/.local/bin/kotlingo` and adds that to
+**macOS and Linux** (installs into `~/.kodok/cli`, links `~/.local/bin/kodok` and adds that to
 your shell's profile: `~/.zshrc`, `~/.bashrc` or `~/.profile`):
 ```sh
-curl -fsSL https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.sh | sh
 ```
 
 ### Options
 
 | Variable | Effect |
 |---|---|
-| `KOTLINGO_VERSION` | Installs that version instead of the latest, such as `0.3.0`. |
-| `KOTLINGO_NO_MODIFY_PATH` | Leaves your PATH and shell profile alone. |
+| `KODOK_VERSION` | Installs that version instead of the latest, such as `0.3.0`. |
+| `KODOK_NO_MODIFY_PATH` | Leaves your PATH and shell profile alone. |
 
 ```sh
-curl -fsSL https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.sh | KOTLINGO_VERSION=0.3.0 sh
+curl -fsSL https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.sh | KODOK_VERSION=0.3.0 sh
 ```
 ```powershell
-$env:KOTLINGO_VERSION = '0.3.0'; irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex
+$env:KODOK_VERSION = '0.3.0'; irm https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.ps1 | iex
 ```
 
 ### Where it runs
@@ -79,39 +79,39 @@ a log, it prints plain lines. Set `NO_COLOR=1` for plain lines too.
 
 ## The Android SDK
 
-`kotlingo start` and `kotlingo build` need a few Android SDK parts (a platform, build tools and platform
-tools). Kotlin Go uses the SDK you already have, found in this order:
+`kodok start` and `kodok build` need a few Android SDK parts (a platform, build tools and platform
+tools). Kodok uses the SDK you already have, found in this order:
 
 1. `sdk.dir` in the project's `local.properties` (Android Studio writes it),
 2. `ANDROID_HOME` or `ANDROID_SDK_ROOT`,
 3. Android Studio's usual folder (`%LOCALAPPDATA%\Android\Sdk`, `~/Library/Android/sdk`, `~/Android/Sdk`),
-4. `~/.kotlingo/android-sdk`.
+4. `~/.kodok/android-sdk`.
 
-With no SDK, or one that lacks a part, the first `kotlingo start` runs **`kotlingo setup`**: it shows
+With no SDK, or one that lacks a part, the first `kodok start` runs **`kodok setup`**: it shows
 Google's Android SDK terms and installs only after you type `y`. With no SDK it installs into
-`~/.kotlingo/android-sdk` (about 300 MB, once). You can run `kotlingo setup` yourself at any time.
+`~/.kodok/android-sdk` (about 300 MB, once). You can run `kodok setup` yourself at any time.
 
 ## From source
 
 ```sh
-git clone https://github.com/Rudrasamadhiya/kotlin-go.git
-cd kotlin-go
+git clone https://github.com/Rudrasamadhiya/kodok.git
+cd kodok
 ./gradlew :devserver:installDist
 ```
 
-The command is then in `devserver/build/install/kotlingo/bin`; it uses the JDK you built it with. Add
-`-Pkotlingo.bundleJava=true` to bundle a Java runtime the way releases do.
+The command is then in `devserver/build/install/kodok/bin`; it uses the JDK you built it with. Add
+`-Pkodok.bundleJava=true` to bundle a Java runtime the way releases do.
 
 ## Update
 
 Run the new installer, or the one-line install again; it replaces the old version. Use the CLI version that
-matches your Kotlin Go app ([versions](/kotlin-go/download/cli-versions/)).
+matches your Kodok app ([versions](/kodok/download/cli-versions/)).
 
 ## Uninstall
 
-- **Windows:** Settings → Apps → Installed apps → **kotlingo** → Uninstall (it also removes the PATH entry).
-  After a one-line install, delete `%LOCALAPPDATA%\Programs\kotlingo` and its PATH entry.
-- **macOS (installer):** `sudo rm -rf /usr/local/lib/kotlingo /usr/local/bin/kotlingo`
-- **One-line install on macOS or Linux:** `rm -rf ~/.kotlingo/cli ~/.local/bin/kotlingo`
+- **Windows:** Settings → Apps → Installed apps → **kodok** → Uninstall (it also removes the PATH entry).
+  After a one-line install, delete `%LOCALAPPDATA%\Programs\kodok` and its PATH entry.
+- **macOS (installer):** `sudo rm -rf /usr/local/lib/kodok /usr/local/bin/kodok`
+- **One-line install on macOS or Linux:** `rm -rf ~/.kodok/cli ~/.local/bin/kodok`
 
-`~/.kotlingo` also holds the Android SDK Kotlin Go installed, if it did; delete it to remove that too.
+`~/.kodok` also holds the Android SDK Kodok installed, if it did; delete it to remove that too.

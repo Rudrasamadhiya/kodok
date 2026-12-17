@@ -18,22 +18,22 @@ Install Android Studio, or set `ANDROID_HOME`, or add `sdk.dir=…` to your proj
 
 ## "Ports 8081 to 8100 are all in use"
 
-Other dev servers (or Metro) are running. Stop some, or pick a port: `kotlingo start --port 9000`.
+Other dev servers (or Metro) are running. Stop some, or pick a port: `kodok start --port 9000`.
 
 ## Reading the project fails
 
-`kotlingo start` runs your Gradle wrapper; the error above the message is Gradle's. Make sure
+`kodok start` runs your Gradle wrapper; the error above the message is Gradle's. Make sure
 `./gradlew assembleDebug` works in the project first.
 
 ## A library "needs a development build"
 
-See [Libraries](/kotlin-go/develop/libraries/). Make a [development build](/kotlin-go/build/development/).
+See [Libraries](/kodok/develop/libraries/). Make a [development build](/kodok/build/development/).
 
 ## The app crashed
 
-Open Kotlin Go again: it shows the crash. The full stack trace is in the dev server's terminal.
+Open Kodok again: it shows the crash. The full stack trace is in the dev server's terminal.
 With an AI agent connected, `app_logs` returns it too.
 
 ## Out of memory on the computer
 
-Big projects compile in a 1 GB heap. Close other Gradle builds, or set `JAVA_OPTS=-Xmx2g` before `kotlingo start`.
+Big projects compile in a 1 GB heap. Close other Gradle builds, or set `JAVA_OPTS=-Xmx2g` before `kodok start`.

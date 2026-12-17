@@ -7,11 +7,11 @@ plugins {
 }
 
 // The dev client and what it needs are published to a Maven folder that ships with the dev server:
-// `kotlingo build development` adds dev.kotlingo:devclient from it to an app's debug build.
+// `kodok build development` adds dev.kodok:devclient from it to an app's debug build.
 val devClientModules = setOf("protocol", "client", "devclient")
 subprojects {
-    group = "dev.kotlingo"
-    version = rootProject.libs.versions.kotlingo.get()
+    group = "dev.kodok"
+    version = rootProject.libs.versions.kodok.get()
     if (name in devClientModules) {
         apply(plugin = "maven-publish")
         extensions.configure<PublishingExtension> {

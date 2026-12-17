@@ -1,16 +1,16 @@
-// The Kotlin Go documentation site: https://rudrasamadhiya.github.io/kotlin-go/
+// The Kodok documentation site: https://rudrasamadhiya.github.io/kodok/
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
 
-const repository = 'https://github.com/Rudrasamadhiya/kotlin-go';
+const repository = 'https://github.com/Rudrasamadhiya/kodok';
 
 export default defineConfig({
   site: 'https://rudrasamadhiya.github.io',
-  base: '/kotlin-go',
+  base: '/kodok',
   integrations: [
     starlight({
-      title: 'Kotlin Go',
+      title: 'Kodok',
       description: 'Run your Android Compose app on your phone from your PC and see every save live, the way Expo Go runs React Native apps.',
       logo: { src: './src/assets/logo.svg' },
       favicon: '/favicon.svg',
@@ -21,8 +21,8 @@ export default defineConfig({
       plugins: [
         // llms.txt, llms-full.txt and llms-small.txt: the whole site as plain text for AI tools.
         starlightLlmsTxt({
-          projectName: 'Kotlin Go',
-          description: 'Kotlin Go runs native Android Kotlin/Compose apps live on a phone from a PC, like Expo Go for React Native: a CLI (kotlingo), a phone app, development/preview/production builds, and an MCP server for AI agents.',
+          projectName: 'Kodok',
+          description: 'Kodok runs native Android Kotlin/Compose apps live on a phone from a PC, like Expo Go for React Native: a CLI (kodok), a phone app, development/preview/production builds, and an MCP server for AI agents.',
         }),
       ],
       sidebar: [
@@ -34,8 +34,8 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'CLI', link: '/reference/cli/' },
-            { label: 'Kotlin Go app', link: '/reference/app/' },
-            { label: 'kotlingo.json', link: '/reference/kotlingo-json/' },
+            { label: 'Kodok app', link: '/reference/app/' },
+            { label: 'kodok.json', link: '/reference/kodok-json/' },
             { label: 'SDK versions', link: '/reference/sdk/' },
             { label: 'SDK 1', collapsed: true, items: [{ autogenerate: { directory: 'reference/sdk/1' } }] },
           ],

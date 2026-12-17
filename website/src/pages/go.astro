@@ -1,5 +1,5 @@
 ---
-// /go: download Kotlin Go, laid out the way Android Studio's and git's sites do it: one button for the
+// /go: download Kodok, laid out the way Android Studio's and git's sites do it: one button for the
 // visitor's computer up top, then the phone app, every file in a table, and the one-line terminal install.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { Image } from 'astro:assets';
@@ -24,21 +24,21 @@ const pinned = pinnedInstallCommands(v);
 /** Every file of the release, as Android Studio's "Download options" table lists them. */
 const options = [
   { platform: 'Windows', rows: [
-    { name: 'Installer (.exe)', detail: '64-bit · for your user, no administrator rights', file: `kotlingo-${v}-windows-x64-setup.exe` },
-    { name: 'Archive (.zip)', detail: 'Unzip anywhere; the command is bin\\kotlingo.bat', file: `kotlingo-${v}-windows-x64.zip` },
+    { name: 'Installer (.exe)', detail: '64-bit · for your user, no administrator rights', file: `kodok-${v}-windows-x64-setup.exe` },
+    { name: 'Archive (.zip)', detail: 'Unzip anywhere; the command is bin\\kodok.bat', file: `kodok-${v}-windows-x64.zip` },
   ] },
   { platform: 'macOS', rows: [
-    { name: 'Installer, Apple silicon (.pkg)', detail: 'M1 and newer', file: `kotlingo-${v}-macos-arm64.pkg` },
-    { name: 'Installer, Intel (.pkg)', detail: 'Intel processors', file: `kotlingo-${v}-macos-x64.pkg` },
-    { name: 'Archive, Apple silicon (.tar.gz)', detail: 'What the one-line install uses', file: `kotlingo-${v}-macos-arm64.tar.gz` },
-    { name: 'Archive, Intel (.tar.gz)', detail: 'What the one-line install uses', file: `kotlingo-${v}-macos-x64.tar.gz` },
+    { name: 'Installer, Apple silicon (.pkg)', detail: 'M1 and newer', file: `kodok-${v}-macos-arm64.pkg` },
+    { name: 'Installer, Intel (.pkg)', detail: 'Intel processors', file: `kodok-${v}-macos-x64.pkg` },
+    { name: 'Archive, Apple silicon (.tar.gz)', detail: 'What the one-line install uses', file: `kodok-${v}-macos-arm64.tar.gz` },
+    { name: 'Archive, Intel (.tar.gz)', detail: 'What the one-line install uses', file: `kodok-${v}-macos-x64.tar.gz` },
   ] },
   { platform: 'Linux', rows: [
-    { name: '64-bit (.tar.gz)', detail: 'Ubuntu, Debian, Fedora, Arch, openSUSE and other glibc distributions', file: `kotlingo-${v}-linux-x64.tar.gz` },
-    { name: 'ARM 64-bit (.tar.gz)', detail: 'ARM servers and boards', file: `kotlingo-${v}-linux-arm64.tar.gz` },
+    { name: '64-bit (.tar.gz)', detail: 'Ubuntu, Debian, Fedora, Arch, openSUSE and other glibc distributions', file: `kodok-${v}-linux-x64.tar.gz` },
+    { name: 'ARM 64-bit (.tar.gz)', detail: 'ARM servers and boards', file: `kodok-${v}-linux-arm64.tar.gz` },
   ] },
   { platform: 'Android', rows: [
-    { name: 'Kotlin Go app (.apk)', detail: `Android ${release.minAndroid} and newer`, file: appFile(v) },
+    { name: 'Kodok app (.apk)', detail: `Android ${release.minAndroid} and newer`, file: appFile(v) },
   ] },
 ];
 
@@ -55,27 +55,27 @@ const shells = [
 ];
 /** Real screens from a phone. Shots with a dark version follow the site's theme. */
 const gallery = [
-  { light: appHome, dark: appHomeDark, title: 'Your projects, found for you', text: 'Dev servers on your Wi-Fi appear with their own icons.', alt: "Kotlin Go's Projects screen with two projects on the network" },
-  { light: appRunning, title: 'Your app, not a preview', text: 'Real Compose on a real phone. State, taps and all.', alt: 'The Hello Kotlin Go sample running, its button tapped 3 times' },
-  { light: appConnecting, title: 'A rocket while it loads', text: 'Projects without an icon get one from the Launch series.', alt: 'Kotlin Go connecting to a dev server, with the blue rocket loader' },
-  { light: appProfile, dark: appProfileDark, title: 'Light, dark and yours', text: 'A local profile with your projects and settings. No account.', alt: "Kotlin Go's Profile screen with projects and settings" },
+  { light: appHome, dark: appHomeDark, title: 'Your projects, found for you', text: 'Dev servers on your Wi-Fi appear with their own icons.', alt: "Kodok's Projects screen with two projects on the network" },
+  { light: appRunning, title: 'Your app, not a preview', text: 'Real Compose on a real phone. State, taps and all.', alt: 'The Hello Kodok sample running, its button tapped 3 times' },
+  { light: appConnecting, title: 'A rocket while it loads', text: 'Projects without an icon get one from the Launch series.', alt: 'Kodok connecting to a dev server, with the blue rocket loader' },
+  { light: appProfile, dark: appProfileDark, title: 'Light, dark and yours', text: 'A local profile with your projects and settings. No account.', alt: "Kodok's Profile screen with projects and settings" },
 ];
 const steps = [
-  { title: 'Install', text: 'The CLI on your computer, the Kotlin Go app on your phone.' },
-  { title: 'Start your project', text: 'In any Gradle Compose project:', code: 'kotlingo start' },
+  { title: 'Install', text: 'The CLI on your computer, the Kodok app on your phone.' },
+  { title: 'Start your project', text: 'In any Gradle Compose project:', code: 'kodok start' },
   { title: 'Open it on the phone', text: 'Tap it under "On this network", or scan the QR code.' },
 ];
 ---
 
 <StarlightPage
-  frontmatter={{ title: 'Download Kotlin Go', description: 'Download the kotlingo CLI for Windows, macOS or Linux and the Kotlin Go app for Android.', template: 'splash' }}
+  frontmatter={{ title: 'Download Kodok', description: 'Download the kodok CLI for Windows, macOS or Linux and the Kodok app for Android.', template: 'splash' }}
   hasSidebar={false}
 >
   <section class="hero">
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="eyebrow" data-enter>Kotlin Go {v} · SDK {release.sdk}</p>
-        <h1 data-enter>Download Kotlin Go</h1>
+        <p class="eyebrow" data-enter>Kodok {v} · SDK {release.sdk}</p>
+        <h1 data-enter>Download Kodok</h1>
         <p class="lede" data-enter>Run your Compose app on your Android phone and see every save in seconds. The CLI brings its own Java, so there is nothing else to install.</p>
         <div data-enter><CliDownload variant="hero" release={release} /></div>
         <p class="links" data-enter>
@@ -100,7 +100,7 @@ const steps = [
     <section class="phone" data-reveal>
       <div>
         <h2>The app for your phone</h2>
-        <p>Kotlin Go runs every project you start with <code>kotlingo start</code>. Install it once; no USB or developer options needed.</p>
+        <p>Kodok runs every project you start with <code>kodok start</code>. Install it once; no USB or developer options needed.</p>
         <a class="button" href={apk} download>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.download} /></svg>
           Download the APK
@@ -115,7 +115,7 @@ const steps = [
 
     <section id="options" class="options" data-reveal>
       <h2>Download options</h2>
-      <p class="intro">Every file of Kotlin Go {v}.{release.published ? '' : ' They download once the release is published on GitHub.'} The installers bring their own Java and set up the Android SDK on first start.</p>
+      <p class="intro">Every file of Kodok {v}.{release.published ? '' : ' They download once the release is published on GitHub.'} The installers bring their own Java and set up the Android SDK on first start.</p>
       <div class="scroll"><table>
         <thead><tr><th>Platform</th><th>Package</th><th>File</th></tr></thead>
         <tbody>
@@ -137,7 +137,7 @@ const steps = [
 
     <section class="terminal" data-reveal>
       <h2>Or install from a terminal</h2>
-      <p class="intro">One line downloads the latest CLI, checks its checksum and puts <code>kotlingo</code> on your PATH, with no administrator rights.</p>
+      <p class="intro">One line downloads the latest CLI, checks its checksum and puts <code>kodok</code> on your PATH, with no administrator rights.</p>
       <div class="tabs" role="tablist">
         {shells.map((s, k) => <button type="button" role="tab" data-shell={s.id} aria-selected={k === 0 ? 'true' : 'false'}>{s.label}</button>)}
       </div>
@@ -159,7 +159,7 @@ const steps = [
 
     <section class="gallery" data-reveal>
       <h2>See it on your phone</h2>
-      <p class="intro">Real captures from Kotlin Go {v} on an Android phone.</p>
+      <p class="intro">Real captures from Kodok {v} on an Android phone.</p>
       <ul data-reveal="stagger">
         {gallery.map((shot) => (
           <li>

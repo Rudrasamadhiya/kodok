@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appFile, asset, cliDownloads, github, installCommands, otherDownloads, pinnedInstallCommands, releasePage, releases } from '../src/data/releases.mjs';
+import { appFile, asset, cliDownloads, cliName, github, installCommands, otherDownloads, pinnedInstallCommands, releasePage, releases } from '../src/data/releases.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = join(root, 'src/content/docs');
@@ -45,29 +45,29 @@ const soon = (release) => (release.published ? '' : ' (publishing soon)');
 
 rmSync(join(docs, 'reference/sdk'), { recursive: true, force: true });
 
-page('reference/sdk/index.md', { title: 'SDK versions', description: 'Every Kotlin Go SDK: what the Kotlin Go app carries, and which app versions run it.' }, `
-An **SDK** is the set of libraries built into the Kotlin Go app, at fixed versions. Your project is
+page('reference/sdk/index.md', { title: 'SDK versions', description: 'Every Kodok SDK: what the Kodok app carries, and which app versions run it.' }, `
+An **SDK** is the set of libraries built into the Kodok app, at fixed versions. Your project is
 compiled against exactly these when it runs in the app, the same way an Expo Go release supports one Expo SDK.
 
-- A new SDK comes with a new Kotlin Go app version. Projects keep working on the SDK they were written for
+- A new SDK comes with a new Kodok app version. Projects keep working on the SDK they were written for
   as long as that app version is installed; the dev server says when the project needs a newer app.
 - Libraries your project uses that the SDK does not carry are still sent to the phone if they are plain
-  Kotlin or Java (see [Libraries](/kotlin-go/develop/libraries/)).
-- [Development builds](/kotlin-go/build/development/) do not depend on the SDK: they carry your app's own libraries.
+  Kotlin or Java (see [Libraries](/kodok/develop/libraries/)).
+- [Development builds](/kodok/build/development/) do not depend on the SDK: they carry your app's own libraries.
 
-| SDK | Status | Released | Kotlin Go app | Kotlin | Compose BOM | Android |
+| SDK | Status | Released | Kodok app | Kotlin | Compose BOM | Android |
 |---|---|---|---|---|---|---|
-${sdks.map((s) => `| [SDK ${s.sdk}](/kotlin-go/reference/sdk/${s.sdk}/) | ${s.status} | ${s.released} | ${s.appVersions} | ${s.kotlin} | ${s.composeBom} | ${s.minAndroid} and newer |`).join('\n')}
+${sdks.map((s) => `| [SDK ${s.sdk}](/kodok/reference/sdk/${s.sdk}/) | ${s.status} | ${s.released} | ${s.appVersions} | ${s.kotlin} | ${s.composeBom} | ${s.minAndroid} and newer |`).join('\n')}
 `);
 
 for (const sdk of sdks) {
   const base = `reference/sdk/${sdk.sdk}`;
-  page(`${base}/index.md`, { title: `SDK ${sdk.sdk}`, description: `The libraries Kotlin Go SDK ${sdk.sdk} carries, and their versions.`, sidebar: { label: 'Overview', order: 0 } }, `
+  page(`${base}/index.md`, { title: `SDK ${sdk.sdk}`, description: `The libraries Kodok SDK ${sdk.sdk} carries, and their versions.`, sidebar: { label: 'Overview', order: 0 } }, `
 | | |
 |---|---|
 | Status | ${sdk.status} |
 | Released | ${sdk.released} |
-| Kotlin Go app | ${sdk.appVersions} |
+| Kodok app | ${sdk.appVersions} |
 | Kotlin | ${sdk.kotlin} (with the Compose, Serialization and Parcelize compiler plugins) |
 | Compose BOM | ${sdk.composeBom} |
 | Phones | Android ${sdk.minAndroid} and newer, targets ${sdk.targetAndroid} |
@@ -79,13 +79,13 @@ The dev server warns when your project asks for a newer one.
 
 | Library | Version | Artifacts |
 |---|---|---|
-${sdk.libraries.map((l) => `| [${l.name}](/kotlin-go/${base}/${l.id}/) | ${l.version} | ${l.artifacts.map((a) => `\`${a}\``).join('<br>')} |`).join('\n')}
+${sdk.libraries.map((l) => `| [${l.name}](/kodok/${base}/${l.id}/) | ${l.version} | ${l.artifacts.map((a) => `\`${a}\``).join('<br>')} |`).join('\n')}
 
 ## Everything else
 
 - **Plain Kotlin or Java libraries** not listed here are converted on your PC and sent to the phone once.
 - **Native code, manifest components and build-time plugins** (Hilt, Firebase's Gradle plugin) need a
-  [development build](/kotlin-go/build/development/).
+  [development build](/kodok/build/development/).
 `);
 
   sdk.libraries.forEach((lib, index) => {
@@ -100,7 +100,7 @@ ${lib.summary}
 
 ## Installation
 
-Built into the Kotlin Go app: nothing to install on the phone. Keep the dependency in your own
+Built into the Kodok app: nothing to install on the phone. Keep the dependency in your own
 \`build.gradle.kts\` so your app also builds with Gradle:
 
 \`\`\`kotlin
@@ -127,32 +127,32 @@ rmSync(join(docs, 'download'), { recursive: true, force: true });
 const latestPublished = published[0];
 const shown = latestPublished ?? latest;
 const pinned = pinnedInstallCommands(shown.version);
-page('download/index.mdx', { title: 'Download', description: 'Download Kotlin Go: the Android app (APK) and the kotlingo CLI for Windows, macOS and Linux, or install with one line.', sidebar: { order: 0 } }, `
+page('download/index.mdx', { title: 'Download', description: 'Download Kodok: the Android app (APK) and the kodok CLI for Windows, macOS and Linux, or install with one line.', sidebar: { order: 0 } }, `
 import CliDownload from '../../../components/CliDownload.astro';
 
 <CliDownload />
 
-Kotlin Go has two parts, released together with one version number on [GitHub Releases](${github}/releases):
-the **Kotlin Go app** on your Android phone, and the **\`kotlingo\` CLI** on your computer. You need both.
+Kodok has two parts, released together with one version number on [GitHub Releases](${github}/releases):
+the **Kodok app** on your Android phone, and the **\`kodok\` CLI** on your computer. You need both.
 
-**[Get Kotlin Go →](/kotlin-go/go/)** picks the right files for your computer.
+**[Get Kodok →](/kodok/go/)** picks the right files for your computer.
 
 ## What do you want to do?
 
 | I want to… | Get | |
 |---|---|---|
-| Run my Compose app live on my phone | The app **and** the CLI | Both below, then the [Quick start](/kotlin-go/get-started/quick-start/) |
-| Install on Windows with a click | \`kotlingo-${shown.version}-windows-x64-setup.exe\` | No administrator rights; adds \`kotlingo\` to PATH |
-| Install on a Mac with a click | \`kotlingo-${shown.version}-macos-arm64.pkg\` (Apple silicon) or \`-macos-x64.pkg\` (Intel) | Apple menu → About This Mac says which |
+| Run my Compose app live on my phone | The app **and** the CLI | Both below, then the [Quick start](/kodok/get-started/quick-start/) |
+| Install on Windows with a click | \`${cliName(shown.version)}-${shown.version}-windows-x64-setup.exe\` | No administrator rights; adds \`kodok\` to PATH |
+| Install on a Mac with a click | \`${cliName(shown.version)}-${shown.version}-macos-arm64.pkg\` (Apple silicon) or \`-macos-x64.pkg\` (Intel) | Apple menu → About This Mac says which |
 | Install from a terminal | One line, below | Windows, macOS and Linux |
-| Put the app on my phone | \`${appFile(shown.version)}\` | Open the link on the phone, or scan the QR code on [Get Kotlin Go](/kotlin-go/go/) |
-| Use an older SDK | [App versions](/kotlin-go/download/app-versions/) and [CLI versions](/kotlin-go/download/cli-versions/) | |
+| Put the app on my phone | \`${appFile(shown.version)}\` | Open the link on the phone, or scan the QR code on [Get Kodok](/kodok/go/) |
+| Use an older SDK | [App versions](/kodok/download/app-versions/) and [CLI versions](/kodok/download/cli-versions/) | |
 
 ## v${shown.version} (SDK ${shown.sdk}), ${shown.date}${soon(shown)}
 
 | What | Direct download |
 |---|---|
-| **Kotlin Go app** for Android ${shown.minAndroid} and newer | [${appFile(shown.version)}](${asset(shown.version, appFile(shown.version))}) |
+| **Kodok app** for Android ${shown.minAndroid} and newer | [${appFile(shown.version)}](${asset(shown.version, appFile(shown.version))}) |
 ${cliDownloads(shown.version).map((d) => `| **CLI** · ${d.name} (${d.detail}) | [${d.file}](${asset(shown.version, d.file)}) |`).join('\n')}
 ${otherDownloads(shown.version).map((d) => `| ${d.name}: ${d.detail} | [${d.file}](${asset(shown.version, d.file)}) |`).join('\n')}
 
@@ -165,7 +165,7 @@ v${shown.version} is not on GitHub Releases yet: these links and the one-line in
 ## One-line install
 
 Each downloads the latest CLI, checks its SHA-256 checksum, installs it with its own Java and puts
-\`kotlingo\` on your PATH. In a modern terminal it shows an animated card while it works.
+\`kodok\` on your PATH. In a modern terminal it shows an animated card while it works.
 
 **Windows, PowerShell** (Windows Terminal, PowerShell 5.1 or 7, VS Code):
 \`\`\`powershell
@@ -193,36 +193,36 @@ ${pinned.powershell}
 
 ## Install the app
 
-1. Open the APK link above on your phone and download it, or scan the QR code on [Get Kotlin Go](/kotlin-go/go/).
+1. Open the APK link above on your phone and download it, or scan the QR code on [Get Kodok](/kodok/go/).
 2. Open the file. Android asks to allow installs from your browser or file app once: allow it.
-3. Open **Kotlin Go**. No USB or wireless debugging is needed.
+3. Open **Kodok**. No USB or wireless debugging is needed.
 
 ## Install the CLI
 
 Run the installer for your computer, or the one-line install above. It brings its own Java, and on
-first start \`kotlingo\` installs the Android SDK parts it needs, so there is nothing else to set up.
-Details, every system it runs on, updating and uninstalling: [Install the CLI](/kotlin-go/get-started/install-cli/).
+first start \`kodok\` installs the Android SDK parts it needs, so there is nothing else to set up.
+Details, every system it runs on, updating and uninstalling: [Install the CLI](/kodok/get-started/install-cli/).
 
 ## All versions
 
-- [Kotlin Go app versions](/kotlin-go/download/app-versions/): every APK, with its SDK.
-- [CLI versions](/kotlin-go/download/cli-versions/)
-- [Changelog](/kotlin-go/download/changelog/)
+- [Kodok app versions](/kodok/download/app-versions/): every APK, with its SDK.
+- [CLI versions](/kodok/download/cli-versions/)
+- [Changelog](/kodok/download/changelog/)
 `);
 
-page('download/app-versions.md', { title: 'Kotlin Go app versions', description: 'Every Kotlin Go APK, with the SDK it runs.', sidebar: { order: 1 } }, `
-Each Kotlin Go app version runs one [SDK](/kotlin-go/reference/sdk/). To work on a project written for an
+page('download/app-versions.md', { title: 'Kodok app versions', description: 'Every Kodok APK, with the SDK it runs.', sidebar: { order: 1 } }, `
+Each Kodok app version runs one [SDK](/kodok/reference/sdk/). To work on a project written for an
 older SDK, install the app version that runs it. Newer versions install over older ones.
 
 | Version | Released | SDK | Android | Download |
 |---|---|---|---|---|
-${releases.map((r) => `| ${r.version}${soon(r)} | ${r.date} | [SDK ${r.sdk}](/kotlin-go/reference/sdk/${r.sdk}/) | ${r.minAndroid} and newer | [${appFile(r.version)}](${asset(r.version, appFile(r.version))}) |`).join('\n')}
+${releases.map((r) => `| ${r.version}${soon(r)} | ${r.date} | [SDK ${r.sdk}](/kodok/reference/sdk/${r.sdk}/) | ${r.minAndroid} and newer | [${appFile(r.version)}](${asset(r.version, appFile(r.version))}) |`).join('\n')}
 
-Every APK is signed with the same Kotlin Go release key, so updates keep your projects and settings.
+Every APK is signed with the same Kodok release key, so updates keep your projects and settings.
 `);
 
-page('download/cli-versions.md', { title: 'CLI versions', description: 'Every version of the kotlingo command.', sidebar: { order: 2 } }, `
-Use the CLI version that matches your Kotlin Go app: both come from the same release.
+page('download/cli-versions.md', { title: 'CLI versions', description: 'Every version of the kodok command.', sidebar: { order: 2 } }, `
+Use the CLI version that matches your Kodok app: both come from the same release.
 
 ${releases.map((r) => `## ${r.version}${soon(r)}
 
@@ -230,15 +230,15 @@ Released ${r.date} · SDK ${r.sdk} · [release notes and every file](${releasePa
 
 | Computer | Direct download |
 |---|---|
-${[...cliDownloads(r.version), { name: 'Linux · ARM', detail: '64-bit · .tar.gz', file: `kotlingo-${r.version}-linux-arm64.tar.gz` }].map((d) => `| ${d.name} (${d.detail}) | [${d.file}](${asset(r.version, d.file)}) |`).join('\n')}
+${[...cliDownloads(r.version), { name: 'Linux · ARM', detail: '64-bit · .tar.gz', file: `${cliName(r.version)}-${r.version}-linux-arm64.tar.gz` }].map((d) => `| ${d.name} (${d.detail}) | [${d.file}](${asset(r.version, d.file)}) |`).join('\n')}
 `).join('\n')}
 
 Each release has an installer for Windows and macOS, archives for Linux and macOS, and
 \`SHA256SUMS.txt\`. Every download carries its own Java, its libraries, and the dev client that
-\`kotlingo build development\` adds to your app.
+\`kodok build development\` adds to your app.
 `);
 
-page('download/changelog.md', { title: 'Changelog', description: 'What changed in each Kotlin Go release.', sidebar: { order: 3 } }, releases.map((r) => `
+page('download/changelog.md', { title: 'Changelog', description: 'What changed in each Kodok release.', sidebar: { order: 3 } }, releases.map((r) => `
 ## ${r.version}${soon(r)}
 
 ${r.date} · SDK ${r.sdk}

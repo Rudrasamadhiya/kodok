@@ -36,23 +36,23 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
-// kotlingo --version reads this.
-tasks.jar { manifest { attributes("Implementation-Version" to libs.versions.kotlingo.get()) } }
+// kodok --version reads this.
+tasks.jar { manifest { attributes("Implementation-Version" to libs.versions.kodok.get()) } }
 
 application {
-    mainClass.set("dev.kotlingo.devserver.MainKt")
-    applicationName = "kotlingo"
+    mainClass.set("dev.kodok.devserver.MainKt")
+    applicationName = "kodok"
     // The compiler keeps big caches; the default heap on small machines is too tight.
     applicationDefaultJvmArgs = listOf("-Xmx1g", "-XX:+UseSerialGC", "-Dstdout.encoding=UTF-8")
 }
 
-// What the Kotlin Go app carries (runtime.json and lib/runtime-libs), so code is compiled against exactly that.
-val shellRuntime = files(project(":shell").layout.buildDirectory.dir("kotlingo/debug/runtime")).builtBy(":shell:kotlinGoDebugRuntime")
+// What the Kodok app carries (runtime.json and lib/runtime-libs), so code is compiled against exactly that.
+val shellRuntime = files(project(":shell").layout.buildDirectory.dir("kodok/debug/runtime")).builtBy(":shell:kodokDebugRuntime")
 
 // An installed dev server must work on any computer: fail the build if runtime.json names an absolute path.
 val checkPortableRuntime by tasks.registering {
-    val manifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime/runtime.json")
-    dependsOn(":shell:kotlinGoDebugRuntime")
+    val manifest = project(":shell").layout.buildDirectory.file("kodok/debug/runtime/runtime.json")
+    dependsOn(":shell:kodokDebugRuntime")
     inputs.file(manifest)
     doLast {
         @Suppress("UNCHECKED_CAST")
@@ -70,10 +70,10 @@ tasks.named("distZip") { dependsOn(":protocol:publish", ":client:publish", ":dev
 tasks.named("distTar") { dependsOn(checkPortableRuntime) }
 
 // Releases carry their own Java in runtime/, so users need no JDK. Linking it takes a while, so
-// only release builds ask for it: gradlew :devserver:installDist -Pkotlingo.bundleJava=true
-val bundleJava = providers.gradleProperty("kotlingo.bundleJava").map(String::toBoolean).getOrElse(false)
+// only release builds ask for it: gradlew :devserver:installDist -Pkodok.bundleJava=true
+val bundleJava = providers.gradleProperty("kodok.bundleJava").map(String::toBoolean).getOrElse(false)
 
-// A full JDK, not just a runtime: kotlingo also runs the project's own Gradle, which compiles with javac.
+// A full JDK, not just a runtime: kodok also runs the project's own Gradle, which compiles with javac.
 // Linked from the JDK running this build (the release workflow sets it up).
 val jlinkRuntime by tasks.registering {
     val jdk = File(System.getProperty("java.home"))
@@ -117,7 +117,7 @@ tasks.named<CreateStartScripts>("startScripts") {
                 windowsFind,
                 windowsFind +
                     // UTF-8 for the QR code's blocks and `·`; consoles that refuse get plain ASCII.
-                    "chcp 65001 >nul 2>&1 || set KOTLINGO_ASCII=1$newline" +
+                    "chcp 65001 >nul 2>&1 || set KODOK_ASCII=1$newline" +
                     "set JAVA_EXE=%APP_HOME%\\runtime\\bin\\java.exe$newline" +
                     "if exist \"%JAVA_EXE%\" goto execute$newline$newline",
             ),
@@ -128,7 +128,7 @@ tasks.named<CreateStartScripts>("startScripts") {
 // An installed dev server (gradlew :devserver:installDist) finds its compiler plugins next to `lib`.
 distributions.main {
     contents {
-        // The Maven folder `kotlingo build development` adds dev.kotlingo:devclient from.
+        // The Maven folder `kodok build development` adds dev.kodok:devclient from.
         into("devclient") { from(rootProject.layout.buildDirectory.dir("devclient-repo")) }
         from(compilerPlugins) { into("plugins") }
         from(shellRuntime)
@@ -138,14 +138,14 @@ distributions.main {
 
 // `gradlew :devserver:run --args="start examples/hello"`: paths are relative to the repository root.
 tasks.named<JavaExec>("run") {
-    val runtimeManifest = project(":shell").layout.buildDirectory.file("kotlingo/debug/runtime/runtime.json")
-    dependsOn(":shell:kotlinGoDebugRuntime")
+    val runtimeManifest = project(":shell").layout.buildDirectory.file("kodok/debug/runtime/runtime.json")
+    dependsOn(":shell:kodokDebugRuntime")
     workingDir = rootDir
     inputs.files(compilerPlugins)
     jvmArgumentProviders += CommandLineArgumentProvider {
         listOf(
-            "-Dkotlingo.runtimeManifest=${runtimeManifest.get().asFile.absolutePath}",
-            "-Dkotlingo.compilerPlugins=${compilerPlugins.files.joinToString(File.pathSeparator) { it.absolutePath }}",
+            "-Dkodok.runtimeManifest=${runtimeManifest.get().asFile.absolutePath}",
+            "-Dkodok.compilerPlugins=${compilerPlugins.files.joinToString(File.pathSeparator) { it.absolutePath }}",
         )
     }
 }

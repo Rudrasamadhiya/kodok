@@ -1,16 +1,16 @@
-# Installs the kotlingo CLI on Windows, with its own Java, for the current user:
-#   irm https://github.com/Rudrasamadhiya/kotlin-go/releases/latest/download/install.ps1 | iex
-# Set $env:KOTLINGO_VERSION = "0.2.0" for a given version, or $env:KOTLINGO_NO_MODIFY_PATH = 1 to leave
-# your PATH alone. Installs into %LOCALAPPDATA%\Programs\kotlingo; no administrator rights.
-# In a Windows 10 or 11 console of at least 80 columns by 20 rows it shows the Kotlin Go rocket card; elsewhere, plain lines.
+# Installs the kodok CLI on Windows, with its own Java, for the current user:
+#   irm https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.ps1 | iex
+# Set $env:KODOK_VERSION = "0.2.0" for a given version, or $env:KODOK_NO_MODIFY_PATH = 1 to leave
+# your PATH alone. Installs into %LOCALAPPDATA%\Programs\kodok; no administrator rights.
+# In a Windows 10 or 11 console of at least 80 columns by 20 rows it shows the Kodok rocket card; elsewhere, plain lines.
 # This file is ASCII only (irm may not read it as UTF-8): other characters are made from their code points.
 & {
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$repo = 'Rudrasamadhiya/kotlin-go'
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\kotlingo'
+$repo = 'Rudrasamadhiya/kodok'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\kodok'
 $platform = 'Windows (x64)'
 
 # ---- Look: the rocket card where the terminal draws colours and block characters, else plain lines. ----
@@ -25,14 +25,14 @@ $height = try { [Console]::WindowHeight } catch { 0 }
 # the test; such consoles get the quadrant art, which every font draws.
 function Enable-ColourCodes {
   try {
-    Add-Type -Namespace KotlinGo -Name Console -MemberDefinition @'
+    Add-Type -Namespace Kodok -Name Console -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int which);
 [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr handle, out uint mode);
 [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr handle, uint mode);
 '@
-    $out = [KotlinGo.Console]::GetStdHandle(-11)
+    $out = [Kodok.Console]::GetStdHandle(-11)
     $mode = 0
-    [KotlinGo.Console]::GetConsoleMode($out, [ref]$mode) -and [KotlinGo.Console]::SetConsoleMode($out, $mode -bor 4)
+    [Kodok.Console]::GetConsoleMode($out, [ref]$mode) -and [Kodok.Console]::SetConsoleMode($out, $mode -bor 4)
   } catch { $false }
 }
 $art = (-not [Console]::IsOutputRedirected) -and (-not $env:NO_COLOR) -and $width -ge 80 -and $height -ge 20 -and
@@ -47,7 +47,7 @@ if ($art) {
 # The rocket card's art (made by installer/make-art.mjs terminal ps1), 24 x 12 characters of block pixels
 # in three sizes: Quadrant (2 x 2 per character, in every font), Sextant (2 x 3) and Octant (2 x 4), for
 # the terminals that draw those themselves. Each is base64 of four lines of frames: the blue rocket
-# flying and rolling, its pixels going out, the main Kotlin Go icon typed in behind a cursor, and it
+# flying and rolling, its pixels going out, the main Kodok icon typed in behind a cursor, and it
 # spinning round. $RocketColours:
 # letters, true colour, xterm-256 fallback. Frames are split by spaces and rows by "/"; a capital sets
 # the colour, a small letter the background, "~" clears the background, "_" is an empty character.
@@ -93,7 +93,7 @@ if ($art) {
 $card = @{ tick = 0; pose = $null; drawn = $false; steps = New-Object 'System.Collections.Generic.List[string]' }
 function Show-Card([string]$live) {
   $rocket = $(if ($card.pose) { $card.pose } else { $flying[$card.tick] }) -split "`n"
-  $text = @('', "${bold}Kotlin Go$reset", "${dim}Native Android at the speed of save$reset", '') + $card.steps + @($live)
+  $text = @('', "${bold}Kodok$reset", "${dim}Native Android at the speed of save$reset", '') + $card.steps + @($live)
   $out = New-Object Text.StringBuilder
   if ($card.drawn) { [void]$out.Append("$e[${CardLines}A") }
   for ($i = 0; $i -lt $CardLines; $i++) {
@@ -145,7 +145,7 @@ function Invoke-Step([string]$label, [scriptblock]$job, [object[]]$arguments, $p
 $download = {
   param([string]$url, [string]$path, $progress)
   $request = [Net.HttpWebRequest]::Create($url)
-  $request.UserAgent = 'kotlingo-installer'
+  $request.UserAgent = 'kodok-installer'
   $response = $request.GetResponse()
   try {
     $progress.total = $response.ContentLength
@@ -168,7 +168,7 @@ $download = {
 function Test-Url([string]$url) {
   $request = [Net.HttpWebRequest]::Create($url)
   $request.Method = 'HEAD'
-  $request.UserAgent = 'kotlingo-installer'
+  $request.UserAgent = 'kodok-installer'
   try {
     $request.GetResponse().Dispose()
     $true
@@ -179,7 +179,7 @@ function Test-Url([string]$url) {
   }
 }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) ('kotlingo-' + [guid]::NewGuid())
+$work = Join-Path ([IO.Path]::GetTempPath()) ('kodok-' + [guid]::NewGuid())
 $encoding = [Console]::OutputEncoding
 try {
   New-Item -ItemType Directory -Path $work | Out-Null
@@ -188,30 +188,30 @@ try {
     [Console]::Write("`n$e[?25l")
     Show-Card
   } else {
-    Write-Host "`n  Kotlin Go" -ForegroundColor Magenta
+    Write-Host "`n  Kodok" -ForegroundColor Magenta
     Write-Host "  Native Android at the speed of save`n" -ForegroundColor DarkGray
   }
 
   # ---- The version, and that it is there for Windows. --------------------------------------------------
-  $version = $env:KOTLINGO_VERSION
+  $version = $env:KODOK_VERSION
   if (-not $version) {
     # The latest release page redirects to its tag, so no API call (or token) is needed.
     try {
       $request = [Net.HttpWebRequest]::Create("https://github.com/$repo/releases/latest")
       $request.AllowAutoRedirect = $false
-      $request.UserAgent = 'kotlingo-installer'
+      $request.UserAgent = 'kodok-installer'
       $response = $request.GetResponse()
       $version = ($response.Headers['Location'] -split '/tag/v')[-1]
       $response.Close()
     } catch {
       throw "Could not reach GitHub to find the latest version: $($_.Exception.Message)"
     }
-    if (-not $version) { throw 'Could not find the latest kotlingo version' }
+    if (-not $version) { throw 'Could not find the latest kodok version' }
   }
-  $archive = "kotlingo-$version-windows-x64.zip"
+  $archive = "kodok-$version-windows-x64.zip"
   $base = "https://github.com/$repo/releases/download/v$version"
-  if (-not (Test-Url "$base/$archive")) { throw "There is no Kotlin Go CLI $version for $platform`: see https://github.com/$repo/releases" }
-  Add-Done "Kotlin Go CLI $version for $platform"
+  if (-not (Test-Url "$base/$archive")) { throw "There is no Kodok CLI $version for $platform`: see https://github.com/$repo/releases" }
+  Add-Done "Kodok CLI $version for $platform"
 
   # ---- Download and check. ------------------------------------------------------------------------------
   $start = Get-Date
@@ -240,15 +240,15 @@ try {
     $unpacked = Join-Path $work 'unpacked'
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
     if (Test-Path $installDir) {
-      # Move the old copy aside in one step: if a file in it is in use (kotlingo running, or the .exe
+      # Move the old copy aside in one step: if a file in it is in use (kodok running, or the .exe
       # installer at work) the move fails and leaves it whole, where deleting could stop halfway.
       $old = "$installDir.old-" + [guid]::NewGuid()
       try { [IO.Directory]::Move($installDir, $old) }
-      catch { throw 'Kotlin Go is in use: a kotlingo command or its installer is running. Close it and run this again.' }
+      catch { throw 'Kodok is in use: a kodok command or its installer is running. Close it and run this again.' }
       Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
     }
     New-Item -ItemType Directory -Path (Split-Path $installDir) -Force | Out-Null
-    Move-Item (Join-Path $unpacked 'kotlingo') $installDir
+    Move-Item (Join-Path $unpacked 'kodok') $installDir
   } @($zip, $work, $installDir)
   Add-Done 'Installed, with its own Java' ('{0} s' -f [int]((Get-Date) - $start).TotalSeconds)
 
@@ -256,25 +256,25 @@ try {
   $bin = Join-Path $installDir 'bin'
   $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
   if (($userPath -split ';') -contains $bin) {
-    $pathSummary = "$green$ok$reset kotlingo is on your PATH"
-    Add-Done 'kotlingo is on your PATH'
-  } elseif ($env:KOTLINGO_NO_MODIFY_PATH) {
-    $pathSummary = "$dim- PATH unchanged (KOTLINGO_NO_MODIFY_PATH)$reset"
-    Add-Line "$dim- PATH unchanged: add kotlingo's bin folder to it$reset"
+    $pathSummary = "$green$ok$reset kodok is on your PATH"
+    Add-Done 'kodok is on your PATH'
+  } elseif ($env:KODOK_NO_MODIFY_PATH) {
+    $pathSummary = "$dim- PATH unchanged (KODOK_NO_MODIFY_PATH)$reset"
+    Add-Line "$dim- PATH unchanged: add kodok's bin folder to it$reset"
   } else {
     [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $bin) | Where-Object { $_ }) -join ';'), 'User')
     $pathSummary = "$green$ok$reset Added to your PATH"
-    Add-Done 'Added kotlingo to your PATH'
+    Add-Done 'Added kodok to your PATH'
   }
-  if (-not $env:KOTLINGO_NO_MODIFY_PATH) { $env:Path = "$bin;$env:Path" }
+  if (-not $env:KODOK_NO_MODIFY_PATH) { $env:Path = "$bin;$env:Path" }
 
   # ---- Finish ---------------------------------------------------------------------------------------------
   if (-not $art) {
-    Write-Host "`n  Welcome to Kotlin Go: kotlingo $version is installed in $installDir.`n"
+    Write-Host "`n  Welcome to Kodok: kodok $version is installed in $installDir.`n"
     Write-Host '  In your Android project, run:'
-    Write-Host "`n      kotlingo start`n" -ForegroundColor Magenta
-    Write-Host '  Then open the Kotlin Go app on your phone and pick your project.'
-    Write-Host "  Quick start: https://rudrasamadhiya.github.io/kotlin-go/get-started/quick-start/`n" -ForegroundColor DarkGray
+    Write-Host "`n      kodok start`n" -ForegroundColor Magenta
+    Write-Host '  Then open the Kodok app on your phone and pick your project.'
+    Write-Host "  Quick start: https://rudrasamadhiya.github.io/kodok/get-started/quick-start/`n" -ForegroundColor DarkGray
     return
   }
 
@@ -287,9 +287,9 @@ try {
 
   # ...and the card becomes the welcome box: the main icon is typed in, then spins as the welcome appears.
   $quote = (Get-Text 0x201C) + 'Write Compose. Hit save. Watch it fly.' + (Get-Text 0x201D)
-  $welcome = @('', "${bold}Welcome to Kotlin Go$reset", "${dim}Native Android at the speed of save$reset", '',
-    "$green$ok$reset kotlingo $version installed, Java included", $pathSummary, '', "$violet$italic$quote$reset", '',
-    'In your Android project, run:', "  $violet${bold}kotlingo start$reset", "${dim}Then pick your project in the Kotlin Go app.$reset")
+  $welcome = @('', "${bold}Welcome to Kodok$reset", "${dim}Native Android at the speed of save$reset", '',
+    "$green$ok$reset kodok $version installed, Java included", $pathSummary, '', "$violet$italic$quote$reset", '',
+    'In your Android project, run:', "  $violet${bold}kodok start$reset", "${dim}Then pick your project in the Kodok app.$reset")
   $bar = (Get-Text 0x2502)
   $rule = (Get-Text 0x2500) * 75
   $boxed = $false
@@ -316,7 +316,7 @@ try {
     Show-Box $spin[[int]$order[$k]] ([Math]::Floor(($k + 1) * $CardLines / $order.Count))
     Start-Sleep -Milliseconds 50
   }
-  [Console]::Write("`n  ${dim}Quick start: https://rudrasamadhiya.github.io/kotlin-go/get-started/quick-start/$reset`n`n")
+  [Console]::Write("`n  ${dim}Quick start: https://rudrasamadhiya.github.io/kodok/get-started/quick-start/$reset`n`n")
 } catch {
   $problem = $_.Exception
   while ($problem.InnerException) { $problem = $problem.InnerException }

@@ -14,4 +14,4 @@ sidebar:
 - `viewModel()` works, and `by viewModels()` in your activity is turned into `viewModel()`.
 - Each new build starts your app's composition fresh, on the new code. Keeping state across saves is planned.
 - `SavedStateHandle` is not offered yet.
-- Each project's files and DataStore live in Kotlin Go's storage on the phone, kept between sessions.
+- Each project's files and DataStore live in Kodok's storage on the phone, kept between sessions.

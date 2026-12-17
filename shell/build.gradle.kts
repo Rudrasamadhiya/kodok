@@ -9,16 +9,16 @@ plugins {
 }
 
 android {
-    namespace = "dev.kotlingo.shell"
+    namespace = "dev.kodok.shell"
     compileSdk = libs.versions.shellCompileSdk.get().toInt()
     compileSdkMinor = libs.versions.shellCompileSdkMinor.get().toInt()
 
     defaultConfig {
-        applicationId = "dev.kotlingo.shell"
+        applicationId = "dev.kodok.shell"
         minSdk = libs.versions.shellMinSdk.get().toInt()
         targetSdk = libs.versions.shellTargetSdk.get().toInt()
         // One version for the app and the CLI, in gradle/libs.versions.toml; release tags must match it.
-        versionName = libs.versions.kotlingo.get()
+        versionName = libs.versions.kodok.get()
         // Grows with every version, as Google Play needs: 0.3.0 is 300, 1.2.3 is 10203.
         versionCode = versionName!!.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
@@ -48,7 +48,7 @@ dependencies {
     implementation(project(":client"))
     implementation(libs.okhttp)
 
-    // The Kotlin Go runtime: everything a loaded app can use. Adding a library here changes
+    // The Kodok runtime: everything a loaded app can use. Adding a library here changes
     // the runtime id, and the dev server then asks for the new shell to be installed.
     implementation(project(":api"))
     implementation(platform(libs.compose.bom))
@@ -89,7 +89,7 @@ dependencies {
  * on any computer: SDK files are relative to the Android SDK, found at run time, and the library jars
  * are copied next to the manifest, into lib/runtime-libs.
  */
-abstract class KotlinGoRuntimeTask : DefaultTask() {
+abstract class KodokRuntimeTask : DefaultTask() {
     @get:Input abstract val componentIds: ListProperty<String>
     @get:Input abstract val minSdk: Property<Int>
     /** Each library jar's `group:name:version`, by the jar's path. */
@@ -116,8 +116,8 @@ abstract class KotlinGoRuntimeTask : DefaultTask() {
         val fingerprint = (componentIds.get() + "minSdk=${minSdk.get()}").joinToString("\n")
         val id = sha256(fingerprint.toByteArray()).take(16)
 
-        // Read by KotlinGoApplication.
-        assetsDir.file("kotlingo-runtime-id").get().asFile.writeText(id)
+        // Read by KodokApplication.
+        assetsDir.file("kodok-runtime-id").get().asFile.writeText(id)
 
         val out = runtimeDir.get().asFile
         out.deleteRecursively()
@@ -179,7 +179,7 @@ androidComponents {
         val compileJars = classesJars("CompileClasspath")
         // Runtime flavour: what actually ships in the APK, so it decides the runtime id.
         val runtimeJars = classesJars("RuntimeClasspath")
-        val runtimeTask = tasks.register<KotlinGoRuntimeTask>("kotlinGo${variant.name.replaceFirstChar(Char::uppercase)}Runtime") {
+        val runtimeTask = tasks.register<KodokRuntimeTask>("kodok${variant.name.replaceFirstChar(Char::uppercase)}Runtime") {
             libraries.from(compileJars.map { it.artifactFiles })
             libraryComponents.set(compileJars.map { jars ->
                 jars.artifacts.associate { it.file.absolutePath to it.id.componentIdentifier.displayName }
@@ -192,8 +192,8 @@ androidComponents {
             minSdk.set(variant.minSdk.apiLevel)
             sdkDirectory.set(sdk.sdkDirectory)
             // Read by the dev server, and shipped with it: see devserver/build.gradle.kts.
-            runtimeDir.set(layout.buildDirectory.dir("kotlingo/${variant.name}/runtime"))
+            runtimeDir.set(layout.buildDirectory.dir("kodok/${variant.name}/runtime"))
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(runtimeTask, KotlinGoRuntimeTask::assetsDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(runtimeTask, KodokRuntimeTask::assetsDir)
     }
 }

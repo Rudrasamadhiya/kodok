@@ -7,7 +7,7 @@
 local.properties
 *.iml
 # dev server work folder inside each app project
-.kotlingo/
+.kodok/
 # JVM crash reports
 hs_err_pid*.log
 replay_pid*.log
