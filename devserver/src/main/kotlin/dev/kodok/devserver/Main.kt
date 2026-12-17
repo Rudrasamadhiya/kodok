@@ -380,7 +380,7 @@ private fun hasDevelopmentBuild(project: Project): Boolean =
     kodokFolder(project.root).resolve("dist").toFile()
         .listFiles { file -> file.name.endsWith("-${BuildProfile.Development.id}.apk") }?.isNotEmpty() == true
 
-/** The released version, like 0.2.1; null when run from source. */
+/** The released version, like 1.0.0; null when run from source. */
 private fun kodokVersion(): String? = Options::class.java.`package`?.implementationVersion
 
 /** The installed dev server's folder: `bin`, `lib`, `plugins` and runtime.json are in it. */
