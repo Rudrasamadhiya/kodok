@@ -96,7 +96,7 @@ was found, so it can run in CI.
 
 ## kodok --version
 
-Prints the installed version, such as `kodok 0.3.1`. `kodok version` and `-v` do the same.
+Prints the installed version, such as `kodok 1.0.0`. `kodok version` and `-v` do the same.
 
 ## Environment
 

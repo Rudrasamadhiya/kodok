@@ -2,7 +2,7 @@
 # Installs the kodok CLI on macOS or Linux, with its own Java:
 #   curl -fsSL https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.sh | sh
 # Installs into ~/.kodok/cli and links ~/.local/bin/kodok; nothing needs administrator rights.
-#   KODOK_VERSION=0.2.0       installs that version instead of the latest
+#   KODOK_VERSION=1.0.0       installs that version instead of the latest
 #   KODOK_NO_MODIFY_PATH=1    leaves your shell profile alone (as unticking "Add kodok to PATH" on Windows)
 # It shows the same steps as the Windows and macOS installers. In a colour terminal they tick off beside
 # the Kodok rocket, which hovers with a flickering flame while it works, as in the phone app.

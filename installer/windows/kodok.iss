@@ -1,6 +1,6 @@
 ; The Windows installer for the kodok CLI, built by .github/workflows/release.yml:
 ;   node ../make-art.mjs windows
-;   iscc /DAppVersion=0.2.0 /DSourceDir=<installDist folder> /DOutputDir=<folder> kodok.iss
+;   iscc /DAppVersion=1.0.0 /DSourceDir=<installDist folder> /DOutputDir=<folder> kodok.iss
 ; Per-user (no administrator rights), with Java bundled, and "Add kodok to PATH" ticked.
 ; Its pictures (icon, welcome panel, flying rocket) are made from the brand icons by make-art.mjs.
 

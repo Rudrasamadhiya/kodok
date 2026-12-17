@@ -1,6 +1,6 @@
 # Installs the kodok CLI on Windows, with its own Java, for the current user:
 #   irm https://github.com/Rudrasamadhiya/kodok/releases/latest/download/install.ps1 | iex
-# Set $env:KODOK_VERSION = "0.2.0" for a given version, or $env:KODOK_NO_MODIFY_PATH = 1 to leave
+# Set $env:KODOK_VERSION = "1.0.0" for a given version, or $env:KODOK_NO_MODIFY_PATH = 1 to leave
 # your PATH alone. Installs into %LOCALAPPDATA%\Programs\kodok; no administrator rights.
 # In a Windows 10 or 11 console of at least 80 columns by 20 rows it shows the Kodok rocket card; elsewhere, plain lines.
 # This file is ASCII only (irm may not read it as UTF-8): other characters are made from their code points.
