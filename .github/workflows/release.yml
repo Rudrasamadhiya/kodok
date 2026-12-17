@@ -236,6 +236,11 @@ jobs:
           sh /release/install.sh
           "$HOME/.local/bin/kodok" | grep -q "Usage: kodok start"
           grep -q '.local/bin' "$HOME/.bashrc"
+          # The bundled Java compiles the app's Java files: Java 21 compiles and runs with it.
+          java="$HOME/.kodok/cli/runtime/bin/java"; work=$(mktemp -d)
+          printf '%s\n' 'record P(int x) {}' 'public class J { public static void main(String[] a) { Object o = new P(21); if (o instanceof P(int x)) System.out.println("javac " + x); } }' > "$work/J.java"
+          "$java" -m jdk.compiler/com.sun.tools.javac.Main --release 21 -d "$work" "$work/J.java"
+          "$java" -cp "$work" J | grep -q "javac 21"
           echo "kodok runs on $(. /etc/os-release && echo "$PRETTY_NAME") ($(uname -m))"
           EOF
           (cd release && python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &)
@@ -286,6 +291,10 @@ jobs:
           # Piped into a log: plain lines, an update over the first install.
           SHELL=/bin/zsh sh release/install.sh | cat
           "$HOME/.local/bin/kodok" 2>&1 | grep -q "Usage: kodok start"
+          java="$HOME/.kodok/cli/runtime/bin/java"; work=$(mktemp -d)
+          printf '%s\n' 'record P(int x) {}' 'public class J { public static void main(String[] a) { Object o = new P(21); if (o instanceof P(int x)) System.out.println("javac " + x); } }' > "$work/J.java"
+          "$java" -m jdk.compiler/com.sun.tools.javac.Main --release 21 -d "$work" "$work/J.java"
+          "$java" -cp "$work" J | grep -q "javac 21"
           echo "kodok runs on macOS $(sw_vers -productVersion) ($(uname -m))"
 
   # install.ps1 the ways people run it on Windows: irm | iex in Windows PowerShell 5.1 and in PowerShell 7,
@@ -319,6 +328,12 @@ jobs:
           $out = & "$env:LOCALAPPDATA\Programs\kodok\bin\kodok.bat" 2>&1 | Out-String
           if ($out -notmatch 'Usage: kodok start') { $out; exit 1 }
           if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*Programs\kodok\bin*') { 'Not added to PATH'; exit 1 }
+          # The bundled Java compiles the app's Java files: Java 21 compiles and runs with it.
+          $java = "$env:LOCALAPPDATA\Programs\kodok\runtime\bin\java.exe"
+          $work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'javac-check')
+          Set-Content -Path "$work\J.java" -Value @('record P(int x) {}', 'public class J { public static void main(String[] a) { Object o = new P(21); if (o instanceof P(int x)) System.out.println("javac " + x); } }')
+          & $java -m jdk.compiler/com.sun.tools.javac.Main --release 21 -d $work "$work\J.java"
+          if ((& $java -cp $work J) -ne 'javac 21') { 'The bundled Java does not compile Java'; exit 1 }
           $global:LASTEXITCODE = 0
       - name: PowerShell 7, leaving PATH alone
         shell: pwsh
