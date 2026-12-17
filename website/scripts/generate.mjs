@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appFile, cliPrefix, asset, cliDownloads, github, installCommands, otherDownloads, pinnedInstallCommands, releasePage, releases } from '../src/data/releases.mjs';
+import { appFile, asset, cliDownloads, github, installCommands, otherDownloads, pinnedInstallCommands, releasePage, releases } from '../src/data/releases.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = join(root, 'src/content/docs');
@@ -142,8 +142,8 @@ the **Kodok app** on your Android phone, and the **\`kodok\` CLI** on your compu
 | I want to… | Get | |
 |---|---|---|
 | Run my Compose app live on my phone | The app **and** the CLI | Both below, then the [Quick start](/kodok/get-started/quick-start/) |
-| Install on Windows with a click | \`${cliPrefix(shown.version)}-${shown.version}-windows-x64-setup.exe\` | No administrator rights; adds \`kodok\` to PATH |
-| Install on a Mac with a click | \`${cliPrefix(shown.version)}-${shown.version}-macos-arm64.pkg\` (Apple silicon) or \`-macos-x64.pkg\` (Intel) | Apple menu → About This Mac says which |
+| Install on Windows with a click | \`kodok-${shown.version}-windows-x64-setup.exe\` | No administrator rights; adds \`kodok\` to PATH |
+| Install on a Mac with a click | \`kodok-${shown.version}-macos-arm64.pkg\` (Apple silicon) or \`-macos-x64.pkg\` (Intel) | Apple menu → About This Mac says which |
 | Install from a terminal | One line, below | Windows, macOS and Linux |
 | Put the app on my phone | \`${appFile(shown.version)}\` | Open the link on the phone, or scan the QR code on [Get Kodok](/kodok/go/) |
 | Use an older SDK | [App versions](/kodok/download/app-versions/) and [CLI versions](/kodok/download/cli-versions/) | |
@@ -230,7 +230,7 @@ Released ${r.date} · SDK ${r.sdk} · [release notes and every file](${releasePa
 
 | Computer | Direct download |
 |---|---|
-${[...cliDownloads(r.version), { name: 'Linux · ARM', detail: '64-bit · .tar.gz', file: `${cliPrefix(r.version)}-${r.version}-linux-arm64.tar.gz` }].map((d) => `| ${d.name} (${d.detail}) | [${d.file}](${asset(r.version, d.file)}) |`).join('\n')}
+${[...cliDownloads(r.version), { name: 'Linux · ARM', detail: '64-bit · .tar.gz', file: `kodok-${r.version}-linux-arm64.tar.gz` }].map((d) => `| ${d.name} (${d.detail}) | [${d.file}](${asset(r.version, d.file)}) |`).join('\n')}
 `).join('\n')}
 
 Each release has an installer for Windows and macOS, archives for Linux and macOS, and

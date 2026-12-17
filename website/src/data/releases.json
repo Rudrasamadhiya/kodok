@@ -5,7 +5,7 @@
       "version": "1.0.0",
       "date": "2026-12-17",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "Kodok 1.0.0: edit a Kotlin Android app on your computer and see it on your phone in seconds, with no rebuild and no reinstall.",
@@ -14,36 +14,6 @@
         "Development builds and preview builds from the phone: the PC builds the app's own APK with Gradle and the phone installs it, or shares it.",
         "Projects use `kodok.json` and a `.kodok` folder, links start with `kodok://`, and settings are `KODOK_*` variables.",
         "A Google Play version of the app, which installs builds through the phone's browser."
-      ]
-    },
-    {
-      "version": "0.3.1",
-      "date": "2026-12-13",
-      "sdk": 1,
-      "published": true,
-      "minAndroid": "8.1 (API 27)",
-      "notes": [
-        "Wi-Fi on Linux: the QR code no longer carries Docker's, a virtual machine's or a VPN's address, which a phone can't reach; Wi-Fi and Ethernet come first, as on Windows.",
-        "`kodok start` and `kodok doctor` say when firewalld or ufw is on and blocks the phone over Wi-Fi, with the command that lets it in.",
-        "The Linux and macOS installer puts `kodok` on PATH for the fish shell too (CachyOS, Garuda).",
-        "A project that root owns, after `sudo` or an AI agent with sudo, gets the `chown` that gives it back instead of a crash."
-      ]
-    },
-    {
-      "version": "0.3.0",
-      "date": "2026-12-13",
-      "sdk": 1,
-      "published": true,
-      "minAndroid": "8.1 (API 27)",
-      "notes": [
-        "Development builds from the phone: in Kodok's menu, \"Install as a development build\" has the PC build the app's own APK with Gradle, and the phone installs it. One `kodok start` now serves Kodok and the development build at once, with no restart and no `--dev-client`.",
-        "Development builds work like Expo's: they open on a launcher in Kodok's look until they run the dev server's code, find this app's servers on the Wi-Fi, take a link or the terminal's QR code, and only connect to their own app's server (another app's server sends you to Kodok instead).",
-        "Save a version: from the development build's tools menu, or `s` + Enter in `kodok start`. The build keeps that code and runs it with no PC, picked from the launcher.",
-        "Preview builds from the phone: the app as it will ship, made on the PC from Kodok's menu, then installed, shared as an APK (WhatsApp, Drive, Nearby Share) or downloaded.",
-        "Kodok's tools: a developer menu laid out like Expo Go's (reload, go home, tools, connection, system info), a glass tools pill over the open app, and the development build has the same pill.",
-        "More apps run in Kodok: apps with their own Material 3 or OkHttp versions bring them along, apps on older Kotlin keep their language rules, and an app that can't start (native code) says why and offers a development build.",
-        "Kodok's icon follows what it is doing: building, failed, or running an app; light and dark.",
-        "A Google Play version of Kodok, which installs builds through the phone's browser."
       ]
     }
   ]

@@ -6,7 +6,7 @@
 //   hero  a pill button for a dark hero band (Get Kodok)
 //   card  a "Latest release" card for documentation pages
 import logo from '../assets/logo.svg';
-import { appFile, cliPrefix, asset, releases } from '../data/releases.mjs';
+import { appFile, asset, releases } from '../data/releases.mjs';
 
 interface Props {
   variant?: 'hero' | 'card';
@@ -18,11 +18,11 @@ const v = release.version;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const targets = {
-  windows: { name: 'Windows', detail: '64-bit installer · no administrator rights', file: `${cliPrefix(v)}-${v}-windows-x64-setup.exe` },
-  'mac-arm': { name: 'macOS', detail: 'Apple silicon installer', file: `${cliPrefix(v)}-${v}-macos-arm64.pkg` },
-  'mac-intel': { name: 'macOS', detail: 'Intel installer', file: `${cliPrefix(v)}-${v}-macos-x64.pkg` },
-  'linux-x64': { name: 'Linux', detail: '64-bit · any glibc distribution', file: `${cliPrefix(v)}-${v}-linux-x64.tar.gz` },
-  'linux-arm': { name: 'Linux', detail: 'ARM 64-bit · any glibc distribution', file: `${cliPrefix(v)}-${v}-linux-arm64.tar.gz` },
+  windows: { name: 'Windows', detail: '64-bit installer · no administrator rights', file: `kodok-${v}-windows-x64-setup.exe` },
+  'mac-arm': { name: 'macOS', detail: 'Apple silicon installer', file: `kodok-${v}-macos-arm64.pkg` },
+  'mac-intel': { name: 'macOS', detail: 'Intel installer', file: `kodok-${v}-macos-x64.pkg` },
+  'linux-x64': { name: 'Linux', detail: '64-bit · any glibc distribution', file: `kodok-${v}-linux-x64.tar.gz` },
+  'linux-arm': { name: 'Linux', detail: 'ARM 64-bit · any glibc distribution', file: `kodok-${v}-linux-arm64.tar.gz` },
   phone: { name: 'Android', detail: 'The Kodok app · the CLI goes on your computer', file: appFile(v) },
 };
 const links = Object.fromEntries(Object.entries(targets).map(([id, t]) => [id, { ...t, href: asset(v, t.file) }]));
