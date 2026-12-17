@@ -61,7 +61,10 @@ class JavaCompiler {
     }
 
     internal companion object {
-        /** The Java version the app's Java code is compiled for, as its Kotlin code is (jvmTarget 17). */
-        const val RELEASE = "17"
+        /**
+         * The Java version the app's Java code is written in: 21 (records, sealed types, pattern-matching
+         * switch, text blocks), which D8 turns into DEX for every Android version; 17 when Kodok runs on Java 17.
+         */
+        val RELEASE: String = minOf(21, Runtime.version().feature()).toString()
     }
 }

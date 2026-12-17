@@ -5,8 +5,10 @@ sidebar:
   order: 1
 ---
 
-Kodok runs your **native Android app written in Kotlin and Jetpack Compose** on your phone, straight
-from the project on your computer. Every time you save a file, the phone shows the change.
+Kodok runs your **native Android app, written in Kotlin or Java**, on your phone, straight from the
+project on your computer. Every time you save a file, the phone shows the change. Compose apps run in
+the Kodok app; apps built on Java activities and Views run as a development build (see
+[Java apps](/kodok/develop/java/)).
 
 It has two parts:
 
@@ -19,12 +21,13 @@ It has two parts:
 
 Building and installing an Android app on every change is slow. Kodok skips the install: the app
 on the phone stays the same, and only your code and resources travel. It is what Expo Go does for
-React Native, for native Kotlin.
+React Native, for native Kotlin and Java.
 
 ## What you need
 
 - An Android phone with Android 8.1 or newer, on the same Wi-Fi as your computer.
-- An Android project that uses Compose and builds with Gradle (Android Studio's templates do).
+- An Android project that builds with Gradle (Android Studio's templates do), in Kotlin, Java or both.
+  The Kodok app runs Compose apps; others run as a development build.
 - On the computer: Windows, macOS or Linux. The `kodok` installer brings its own Java and sets up the
   Android SDK parts it needs on first start.
 

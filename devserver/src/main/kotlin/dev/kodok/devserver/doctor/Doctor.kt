@@ -4,6 +4,7 @@ import dev.kodok.devserver.Console
 import dev.kodok.devserver.discovery.AndroidSdk
 import dev.kodok.devserver.discovery.GradleApp
 import dev.kodok.devserver.discovery.GradleProject
+import dev.kodok.devserver.discovery.JavaFirstScreen
 import dev.kodok.devserver.project.Project
 import dev.kodok.devserver.project.RuntimeManifest
 import dev.kodok.devserver.server.activeFirewall
@@ -157,16 +158,30 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
         }
         val modules = (description as GradleProject.Result.Success).modules
         val runtime = RuntimeManifest.load(runtimeFile, sdk)
-        val gradleApp = runCatching { GradleApp.of(gradle.root, folder, modules, runtime) }.getOrElse {
+        // A first screen in Java rules out the Kodok app, not a development build: the rest is still checked, as one.
+        var javaFirstScreen: JavaFirstScreen? = null
+        val gradleApp = runCatching {
+            try {
+                GradleApp.of(gradle.root, folder, modules, runtime)
+            } catch (e: JavaFirstScreen) {
+                javaFirstScreen = e
+                GradleApp.of(gradle.root, folder, modules, runtime, needsLauncher = false)
+            }
+        }.getOrElse {
             add(Verdict.Problem, it.message.orEmpty())
             return null
         }
         val app = modules.first { it.path == gradleApp.module }
         section = "${app.projectName} (${app.path})"
-        add(Verdict.Ok, "Kotlin ${app.kotlinVersion ?: "?"} · compileSdk ${app.compileSdk ?: "?"} · minSdk ${app.minSdk}")
+        val language = app.kotlinVersion?.let { "Kotlin $it" } ?: "Java (no Kotlin)"
+        add(Verdict.Ok, "$language · compileSdk ${app.compileSdk ?: "?"} · minSdk ${app.minSdk}")
 
         section = "In the Kodok app"
         val blockers = mutableListOf<String>()
+        javaFirstScreen?.let {
+            blockers += "a first screen written in Java"
+            add(Verdict.Problem, "${it.activity}, the app's first screen, is written in Java: the Kodok app runs a first screen written in Kotlin with Compose", "Run it as a development build (below)")
+        }
         val libraries = gradleApp.libraries
         libraries.limits.forEach { (what, why) ->
             blockers += what
@@ -180,7 +195,7 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
                 generated > 0 -> "${javaFiles.size - generated} Java files and $generated generated ones (annotation processors)"
                 else -> "${plural(javaFiles.size, "Java file")}"
             }
-            add(Verdict.Ok, "$what, compiled with javac beside the Kotlin code")
+            add(Verdict.Ok, "$what, compiled with javac")
         }
         if (libraries.withComponents.isNotEmpty()) {
             add(Verdict.Note, "${plural(libraries.withComponents.size, "library", "libraries")} declare services or receivers only a development build starts")

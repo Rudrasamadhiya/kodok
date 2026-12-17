@@ -2,8 +2,8 @@
 // `gradlew -I <this file> kodokModel`; the project's files are never changed and no APK is built.
 //
 // Every Android module gets `kodokModel`, which writes build/kodok/model.json and prints its
-// path after KODOK_MODEL. Code generators (KSP, kapt, BuildConfig...) run first, because the
-// model lists their output folders.
+// path after KODOK_MODEL. Code generators (KSP, kapt, BuildConfig, Java annotation processors...)
+// run first, because the model lists their output folders.
 
 import groovy.json.JsonOutput
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -85,6 +85,15 @@ void addKodokModel(Project project, String kind) {
                 compile == null ? [] : compile.hasProperty('sources') ? compile.sources : compile.hasProperty('source') ? compile.source : []
             })
             task.inputs.files(compiled)
+            // Java annotation processors (Room, Dagger, EventBus with annotationProcessor) run inside the Java
+            // compile itself, not as a task of their own: that compile runs first, and their output is listed.
+            def javaCompile = project.tasks.findByName("compile${variantTitle}JavaWithJavac")
+            def processors = project.configurations.findByName("${variant.name}AnnotationProcessorClasspath")
+            def processed = null
+            if (javaCompile != null && processors != null && !processors.allDependencies.isEmpty()) {
+                task.dependsOn(javaCompile)
+                processed = javaCompile.options.generatedSourceOutputDirectory
+            }
             if (resources != null) task.inputs.files(resources)
             if (assets != null) task.inputs.files(assets)
             if (manifest != null) task.inputs.file(manifest)
@@ -111,7 +120,8 @@ void addKodokModel(Project project, String kind) {
                     projectDir      : project.projectDir.absolutePath,
                     buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
                     sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath +
-                        generatedRoots(compiled, project.layout.buildDirectory.get().asFile)).unique().sort(),
+                        generatedRoots(compiled, project.layout.buildDirectory.get().asFile) +
+                        [processed?.getOrNull()?.asFile].findAll { it?.isDirectory() }*.absolutePath).unique().sort(),
                     // Lowest priority first, the order aapt2 overlays them in.
                     resources       : resources == null ? [] :
                         resources.get().reverse().collect { layer -> layer.collect { it.asFile.absolutePath }.findAll { new File(it).isDirectory() } }.findAll { !it.isEmpty() },

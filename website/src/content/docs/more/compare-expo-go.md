@@ -5,13 +5,13 @@ sidebar:
   order: 1
 ---
 
-Kodok follows Expo's model, for native Kotlin and Compose instead of JavaScript.
+Kodok follows Expo's model, for native Kotlin, Java and Compose instead of JavaScript.
 
 | Expo | Kodok |
 |---|---|
 | Expo Go app | Kodok app |
 | `npx expo start` | `kodok start` |
-| Metro bundler | The dev server: Kotlin compiler, D8, aapt2 |
+| Metro bundler | The dev server: Kotlin compiler, javac, D8, aapt2 |
 | Expo SDK versions | [Kodok SDK versions](/kodok/reference/sdk/) |
 | JS-only npm packages work in Expo Go | Plain Kotlin/Java libraries are sent to the phone |
 | Native modules need a development build | Native code, Hilt, Firebase need a development build |

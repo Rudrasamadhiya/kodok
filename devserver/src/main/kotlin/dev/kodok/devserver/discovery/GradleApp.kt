@@ -32,13 +32,13 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 )
 
         /** With [devClient], the code is compiled for a development build of the app instead of the Kodok app. */
-        fun of(root: Path, folder: Path, allModules: List<ModuleModel>, runtime: RuntimeManifest, devClient: Boolean = false): GradleApp {
+        fun of(root: Path, folder: Path, allModules: List<ModuleModel>, runtime: RuntimeManifest, devClient: Boolean = false, needsLauncher: Boolean = !devClient): GradleApp {
             val app = chooseApp(allModules.filter { it.isApplication }, folder)
             // The other app modules (a catalog or sample app next to the main one) are not part of this app.
             val modules = allModules.filter { (!it.isApplication || it == app) && !(devClient && it.devClientCode) }
             val libraries = LibraryPlan.of(app, runtime)
             val sourceRoots = modules.flatMap { it.sourcePaths }.distinct()
-            val launcher = if (devClient) {
+            val launcher = if (!needsLauncher) {
                 runCatching { LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots) }.getOrNull()
             } else LauncherEntry.find(Path(app.manifest!!), app.namespace, sourceRoots)
 

@@ -187,7 +187,7 @@ class BuildPipeline(
                 when (val result = compiler.compile(all + java, classesDir, options, project::displayPath)) {
                     // A half-written classes folder must not be built on next time.
                     is KotlinCompiler.Result.Failure -> Compiled.Failure(result.errors).also { classesDir.deleteRecursively() }
-                    is KotlinCompiler.Result.Success -> Compiled.Done("all ${all.size} files (${plan.reason})", result.warnings)
+                    is KotlinCompiler.Result.Success -> Compiled.Done("${if (all.size == 1) "the Kotlin file" else "all ${all.size} files"} (${plan.reason})", result.warnings)
                 }
             }
             is IncrementalPlan.Plan.Partial -> {
