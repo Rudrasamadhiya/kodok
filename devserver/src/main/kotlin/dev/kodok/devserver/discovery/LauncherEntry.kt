@@ -139,8 +139,13 @@ class LauncherEntry private constructor(
             }
             val qualified = launcherActivity(root)?.let(::qualify)
                 ?: throw IllegalArgumentException("The app's manifest has no launcher activity (MAIN / LAUNCHER)")
-            val source = kotlinSource(qualified, sourceRoots)
-                ?: throw IllegalArgumentException("No Kotlin source for the launcher activity $qualified")
+            val source = kotlinSource(qualified, sourceRoots) ?: throw IllegalArgumentException(
+                if (javaSource(qualified, sourceRoots)) {
+                    "${qualified.substringAfterLast('.')}, the app's first screen, is written in Java. The Kodok app runs a first screen " +
+                        "written in Kotlin with Compose; run this app as a development build, which runs its own activities: " +
+                        "kodok build development, then kodok start --dev-client"
+                } else "No Kotlin source for the launcher activity $qualified",
+            )
             // Only the app's own Application runs: one from a library (MultiDexApplication, Hilt's) is not its setup.
             val application = root.children("application").firstOrNull()?.getAttributeNS(ANDROID, "name")
                 ?.takeIf { it.isNotBlank() }?.let(::qualify)
@@ -173,6 +178,10 @@ class LauncherEntry private constructor(
                 }
                 .firstOrNull { file -> file.readText().let { declaration.containsMatchIn(it) && it.contains("package $packageName") } }
         }
+
+        /** Whether the class [qualified] is in a Java file where its package puts it. */
+        private fun javaSource(qualified: String, sourceRoots: List<Path>): Boolean =
+            sourceRoots.any { it.resolve(qualified.replace('.', '/') + ".java").exists() }
 
         /** The `setContent { ... }` call: where it is, and the code inside its block. */
         internal class SetContent(val call: IntRange, val body: String)

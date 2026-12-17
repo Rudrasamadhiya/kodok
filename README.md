@@ -5,7 +5,7 @@
 # Kodok
 
 **Your Android Compose app on your phone, live from your computer.**<br>
-Save a Kotlin file and it is running on the phone a few seconds later. No USB cable, no APK per change.
+Save a Kotlin or Java file and it is running on the phone a few seconds later. No USB cable, no APK per change.
 
 [![Latest release](https://img.shields.io/github/v/release/Rudrasamadhiya/kodok?label=release&color=8B3BE0)](https://github.com/Rudrasamadhiya/kodok/releases/latest)
 [![CI](https://github.com/Rudrasamadhiya/kodok/actions/workflows/ci.yml/badge.svg)](https://github.com/Rudrasamadhiya/kodok/actions/workflows/ci.yml)
@@ -108,7 +108,7 @@ gradlew :devserver:installDist       # the CLI, in devserver/build/install/kodok
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-09-nightly.svg"><img src="brand/readme/light/kodok-09-nightly.svg" width="34" align="absmiddle" alt=""></picture> Roadmap
 
-Next: Java sources, per-class DEX, rereading the project when a build file changes, state kept across reloads
+Next: per-class DEX, rereading the project when a build file changes, state kept across reloads
 and logs streamed to the computer.
 
 ## Contributing

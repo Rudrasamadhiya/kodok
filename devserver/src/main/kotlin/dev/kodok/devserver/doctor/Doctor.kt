@@ -2,10 +2,8 @@ package dev.kodok.devserver.doctor
 
 import dev.kodok.devserver.Console
 import dev.kodok.devserver.discovery.AndroidSdk
-import dev.kodok.devserver.discovery.BuildConfigSource
 import dev.kodok.devserver.discovery.GradleApp
 import dev.kodok.devserver.discovery.GradleProject
-import dev.kodok.devserver.discovery.ModuleModel
 import dev.kodok.devserver.project.Project
 import dev.kodok.devserver.project.RuntimeManifest
 import dev.kodok.devserver.server.activeFirewall
@@ -25,9 +23,7 @@ import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
-import kotlin.io.path.extension
 import kotlin.io.path.name
-import kotlin.streams.asSequence
 
 /**
  * `kodok doctor`: checks a project the way `expo doctor` does, without building it, and says what
@@ -176,16 +172,15 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
             blockers += what
             add(Verdict.Problem, "$what $why", "Run it as a development build (below)")
         }
-        val javaFiles = javaSources(modules)
+        val javaFiles = gradleApp.project.javaSources()
         val generated = javaFiles.count { file -> modules.any { file.startsWith(it.buildPath) } }
         if (javaFiles.isNotEmpty()) {
-            blockers += if (generated == javaFiles.size) "generated Java" else "Java code"
             val what = when {
-                generated == javaFiles.size -> "$generated generated Java files (BuildConfig, annotation processors)"
-                generated > 0 -> "${javaFiles.size - generated} Java files and $generated generated ones (BuildConfig, annotation processors)"
-                else -> "${javaFiles.size} Java files"
+                generated == javaFiles.size -> "$generated generated Java files (annotation processors)"
+                generated > 0 -> "${javaFiles.size - generated} Java files and $generated generated ones (annotation processors)"
+                else -> "${plural(javaFiles.size, "Java file")}"
             }
-            add(Verdict.Problem, "$what: the Kodok app compiles Kotlin only", "Run it as a development build (below)")
+            add(Verdict.Ok, "$what, compiled with javac beside the Kotlin code")
         }
         if (libraries.withComponents.isNotEmpty()) {
             add(Verdict.Note, "${plural(libraries.withComponents.size, "library", "libraries")} declare services or receivers only a development build starts")
@@ -217,14 +212,6 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
                 else -> "Fix the problems above, then run kodok doctor again."
             }
     }
-
-    /** Java files the app's modules would compile: written ones and generated ones (BuildConfig, kapt). */
-    private fun javaSources(modules: List<ModuleModel>): List<Path> = modules.flatMap { it.sourcePaths }.distinct()
-        .filter { Files.isDirectory(it) }
-        .flatMap { root -> Files.walk(root).use { paths -> paths.asSequence().filter { it.extension == "java" }.toList() } }
-        .filterNot { it.name == "R.java" }
-        // Kodok writes BuildConfig again in Kotlin.
-        .filterNot { it in BuildConfigSource.find(listOf(it.parent)) }
 
     private fun add(verdict: Verdict, text: String, fix: String? = null) {
         findings += Finding(section, verdict, text, fix)

@@ -65,9 +65,13 @@ class BuildPipeline(
     private val resourceCompiler: ResourceCompiler,
     private val compiler: KotlinCompiler,
     private val dexer: Dexer,
+    private val javaCompiler: JavaCompiler = JavaCompiler(),
 ) {
     private val classesDir: Path = project.workDir.resolve("classes")
     private val partialDir: Path = project.workDir.resolve("classes-partial")
+    private val javaClassesDir: Path = project.workDir.resolve("classes-java")
+    /** The Java files the last successful build compiled, and a hash of their text: Java is compiled again when either changes. */
+    private val javaRecord: Path = project.workDir.resolve("java.txt")
     private val generatedDir: Path = project.workDir.resolve("generated")
     private val incremental = IncrementalPlan(project.workDir.resolve("incremental.json"))
     private val libraries = LibraryDexer(runtime, dexer, project.workDir.resolve("libraries"))
@@ -100,9 +104,27 @@ class BuildPipeline(
             (classpath.map { it.toString() } + compilerPlugins.map { it.toString() } + compiledResources?.rSignature.orEmpty())
                 .joinToString("\n").toByteArray(),
         )
-        val plan = incremental.plan(sources, setup, classesDir.exists())
+        val javaFiles = project.javaSources()
+        val java = JavaState.of(javaFiles, setup)
+        val lastJava = JavaState.read(javaRecord)
+        val kotlinPlan = incremental.plan(sources, setup, classesDir.exists())
+        // Kotlin code compiles against the Java files' declarations: one added or deleted means compiling it all.
+        // A changed one may have changed what Kotlin code calls: compiling only the Java would leave that unchecked.
+        val plan = when {
+            kotlinPlan is IncrementalPlan.Plan.Full -> kotlinPlan
+            lastJava?.files.orEmpty() != java.files -> IncrementalPlan.Plan.Full("Java files added or deleted")
+            lastJava != null && lastJava.hash != java.hash && sources.isNotEmpty() -> IncrementalPlan.Plan.Full("a Java file changed")
+            else -> kotlinPlan
+        }
+        // Java code may use any Kotlin class, so it is compiled again whenever any code changed.
+        val compileJava = javaFiles.isNotEmpty() && (plan != IncrementalPlan.Plan.UpToDate || lastJava != java || !classesDir.exists())
 
-        val (compiled, compileTime) = measureTimedValue { compile(plan, sources.keys.toList(), classpath) }
+        val (compiled, compileTime) = measureTimedValue {
+            when (val kotlin = compile(plan, sources.keys.toList(), javaFiles, classpath)) {
+                is Compiled.Failure -> kotlin
+                is Compiled.Done -> if (!compileJava) kotlin else compileJava(javaFiles, classpath, kotlin)
+            }
+        }
         val (description, warnings) = when (compiled) {
             is Compiled.Failure -> return fail(compiled.errors)
             is Compiled.Done -> compiled.description to compiled.warnings
@@ -112,7 +134,7 @@ class BuildPipeline(
         val minSdk = dev?.minSdk ?: runtime.minSdk
         // The R classes are dexed too, so their contents are part of what the stored DEX was made from.
         val dexInputs = sha256Hex("$setup|$minSdk|${rClasses.joinToString { contentHash(it) }}".toByteArray())
-        val code = (storedCode.read(dexInputs).takeIf { plan == IncrementalPlan.Plan.UpToDate } ?: run {
+        val code = (storedCode.read(dexInputs).takeIf { plan == IncrementalPlan.Plan.UpToDate && !compileJava } ?: run {
             when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk)) {
                 is Dexer.Result.Failure -> return fail(dexed.errors)
                 is Dexer.Result.Success -> dexed.files.also { storedCode.write(it, dexInputs) }
@@ -125,6 +147,7 @@ class BuildPipeline(
         val dexTime = dexStart.elapsedNow()
 
         incremental.commit(sources, setup)
+        java.write(javaRecord)
         val parts = code + libraryParts + listOfNotNull(compiledResources?.let { Part(PartKind.Resources, it.table) })
         return BuildOutcome.Success(Bundle(parts), description, resourceTime, compileTime, dexTime, warnings, start.elapsedNow())
     }
@@ -134,15 +157,34 @@ class BuildPipeline(
         class Failure(val errors: List<Diagnostic>) : Compiled
     }
 
+    /** The app's Java files, compiled against its Kotlin classes, then put among them. */
     @OptIn(ExperimentalPathApi::class)
-    private fun compile(plan: IncrementalPlan.Plan, all: List<Path>, classpath: List<Path>): Compiled {
+    private fun compileJava(files: List<Path>, classpath: List<Path>, kotlin: Compiled.Done): Compiled {
+        if (javaClassesDir.exists()) javaClassesDir.deleteRecursively()
+        javaClassesDir.createDirectories()
+        return when (val result = javaCompiler.compile(files, javaClassesDir, listOf(classesDir) + classpath, project::displayPath)) {
+            is JavaCompiler.Result.Failure -> Compiled.Failure(result.errors)
+            is JavaCompiler.Result.Success -> {
+                copyClasses(javaClassesDir, classesDir)
+                val java = if (files.size == 1) "1 Java file" else "${files.size} Java files"
+                val described = if (kotlin.description == UP_TO_DATE) java else "${kotlin.description} + $java"
+                Compiled.Done(described, kotlin.warnings + result.warnings)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalPathApi::class)
+    private fun compile(plan: IncrementalPlan.Plan, all: List<Path>, java: List<Path>, classpath: List<Path>): Compiled {
         val options = KotlinCompiler.Options(classpath = classpath, moduleName = MODULE_NAME, jvmTarget = "17", plugins = compilerPlugins, kotlinVersion = project.kotlinVersion)
         return when (plan) {
-            IncrementalPlan.Plan.UpToDate -> Compiled.Done("no code changes", 0)
+            IncrementalPlan.Plan.UpToDate -> Compiled.Done(UP_TO_DATE, 0)
             is IncrementalPlan.Plan.Full -> {
                 if (classesDir.exists()) classesDir.deleteRecursively()
                 classesDir.createDirectories()
-                when (val result = compiler.compile(all, classesDir, options, project::displayPath)) {
+                // An app written in Java alone, run as a development build: javac compiles all of it.
+                if (all.isEmpty()) return Compiled.Done(UP_TO_DATE, 0)
+                // The Java files are read, not compiled, by the Kotlin compiler: Kotlin code sees their declarations.
+                when (val result = compiler.compile(all + java, classesDir, options, project::displayPath)) {
                     // A half-written classes folder must not be built on next time.
                     is KotlinCompiler.Result.Failure -> Compiled.Failure(result.errors).also { classesDir.deleteRecursively() }
                     is KotlinCompiler.Result.Success -> Compiled.Done("all ${all.size} files (${plan.reason})", result.warnings)
@@ -154,7 +196,7 @@ class BuildPipeline(
                 if (partialDir.exists()) partialDir.deleteRecursively()
                 partialDir.createDirectories()
                 val partialOptions = options.copy(classpath = listOf(classesDir) + classpath, friendPaths = listOf(classesDir))
-                when (val result = compiler.compile(plan.files, partialDir, partialOptions, project::displayPath)) {
+                when (val result = compiler.compile(plan.files + java, partialDir, partialOptions, project::displayPath)) {
                     is KotlinCompiler.Result.Failure -> Compiled.Failure(result.errors)
                     is KotlinCompiler.Result.Success -> {
                         copyClasses(partialDir, classesDir)
@@ -197,6 +239,23 @@ class BuildPipeline(
 
     private companion object {
         const val MODULE_NAME = "kodok_app"
+        const val UP_TO_DATE = "no code changes"
+    }
+}
+
+/** The app's Java files and the text they had, with the build setup: what the Java classes were compiled from. */
+internal data class JavaState(val files: List<String>, val hash: String) {
+    fun write(file: Path) = file.writeText((listOf(hash) + files).joinToString("\n"))
+
+    companion object {
+        fun of(files: List<Path>, setup: String) = JavaState(
+            files.map(Path::toString),
+            sha256Hex((listOf(setup) + files.map { "$it\n${it.readText()}" }).joinToString("\u0000").toByteArray()),
+        )
+
+        /** What the last successful build compiled; null when nothing was recorded. */
+        fun read(file: Path): JavaState? = if (!file.exists()) null else file.readText().lines().filter(String::isNotEmpty)
+            .takeIf { it.isNotEmpty() }?.let { JavaState(it.drop(1), it.first()) }
     }
 }
 
