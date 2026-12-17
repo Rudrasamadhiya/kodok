@@ -1,21 +1,11 @@
 ---
-// The home page: a 3D Launch rocket, a live save-to-phone demo and what Kodok does.
+// The home page: a 3D Launch rocket, a recorded save-to-phone demo and what Kodok does.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { releases } from '../data/releases.mjs';
 
 const sdkFiles = import.meta.glob('../data/sdk/*.json', { eager: true, import: 'default' });
 const sdk = Object.values(sdkFiles).sort((a, b) => b.sdk - a.sdk)[0];
 const release = releases[0];
-/** The demo's code, highlighted by hand: a string, since Astro reads braces in markup as expressions. */
-const editorHtml = `<span class="ln">1</span><span class="k">@Composable</span>
-<span class="ln">2</span><span class="k">fun</span> <span class="f">Greeting</span>() {
-<span class="ln">3</span>    <span class="f">Column</span>(<span class="p">Modifier</span>.padding(<span class="n">24</span>.dp)) {
-<span class="ln">4</span>        <span class="f">Text</span>(<span class="s">"<span id="typed">Hello, Kodok</span><span class="caret"></span>"</span>)
-<span class="ln">5</span>        <span class="f">Button</span>(onClick = { taps++ }) {
-<span class="ln">6</span>            <span class="f">Text</span>(<span class="s">"Tapped $taps times"</span>)
-<span class="ln">7</span>        }
-<span class="ln">8</span>    }
-<span class="ln">9</span>}`;
 const docs = (path) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 
 const features = [
@@ -64,20 +54,12 @@ const features = [
         <p class="kicker">Live updates</p>
         <h2>Save. It's on your phone.</h2>
       </div>
-      <div class="demo-body">
-        <div class="editor">
-          <div class="tabs"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="file">Greeting.kt</span></div>
-          <pre><code set:html={editorHtml} /></pre>
-          <div class="status"><span id="status-dot"></span><span id="status-text">Saved</span><span class="right">kodok start · SDK {sdk.sdk}</span></div>
-        </div>
-        <div class="phone" aria-hidden="true">
-          <div class="screen">
-            <span class="pill" id="pill">Building…</span>
-            <p class="title" id="preview">Hello, Kodok</p>
-            <span class="button">Tapped 3 times</span>
-          </div>
-        </div>
-      </div>
+      <figure class="video">
+        <video autoplay muted loop playsinline preload="metadata" poster={docs('demo/kodok-demo.jpg')} aria-label="Three edits saved in App.kt; each one shows on a real Android phone a second or two later">
+          <source src={docs('demo/kodok-demo.mp4')} type="video/mp4" />
+        </video>
+        <figcaption>Recorded on a Samsung Galaxy A70s (Android 9) with the examples/hello project: each save is on the phone in under two seconds.</figcaption>
+      </figure>
     </section>
 
     <section class="bento" data-reveal="stagger">
@@ -153,37 +135,12 @@ const features = [
     });
   });
 
-  // The demo: type a new string, "save", and update the phone.
-  const typed = document.querySelector('#typed');
-  const preview = document.querySelector('#preview');
-  const statusText = document.querySelector('#status-text');
-  const statusDot = document.querySelector<HTMLElement>('#status-dot');
-  const pill = document.querySelector<HTMLElement>('#pill');
-  const texts = ['Hello, Kodok', 'Shipped from my PC', 'Saved. Already here.', 'No reinstall needed'];
-  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-  async function play() {
-    if (!typed || !preview || !statusText || !statusDot || !pill) return;
-    for (let i = 1; ; i = (i + 1) % texts.length) {
-      await wait(2600);
-      const current = typed.textContent ?? '';
-      for (let n = current.length; n >= 0; n--) { typed.textContent = current.slice(0, n); await wait(28); }
-      for (const char of texts[i]) { typed.textContent += char; await wait(55); }
-      statusText.textContent = 'Building…';
-      statusDot.dataset.state = 'busy';
-      animate(pill, { opacity: [0, 1], y: [-8, 0] }, { duration: 0.25 });
-      await wait(900);
-      animate(pill, { opacity: 0 }, { duration: 0.25 });
-      await animate(preview, { opacity: [1, 0], y: [0, -6] }, { duration: 0.18 });
-      preview.textContent = texts[i];
-      animate(preview, { opacity: [0, 1], y: [6, 0] }, { duration: 0.3 });
-      statusText.textContent = 'Updated on the phone';
-      statusDot.dataset.state = 'ok';
-    }
+  // The demo video plays only while it is on screen, and not at all with reduced motion.
+  const video = document.querySelector<HTMLVideoElement>('.video video');
+  if (video) {
+    if (reducedMotion()) { video.removeAttribute('autoplay'); video.pause(); video.controls = true; }
+    else new IntersectionObserver(([entry]) => { entry.isIntersecting ? video.play().catch(() => {}) : video.pause(); }).observe(video);
   }
-  // The demo only changes text, so it plays with reduced motion on too.
-  const demo = document.querySelector('.demo');
-  const start = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { start.disconnect(); play(); } });
-  if (demo) start.observe(demo);
 </script>
 
 <style>
@@ -224,26 +181,9 @@ const features = [
   h2 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.035em; line-height: 1.05; color: var(--sl-color-white); }
   .demo { margin-top: 5rem; }
   .demo-head { text-align: center; margin-bottom: 2.5rem; }
-  .demo-body { display: grid; grid-template-columns: minmax(0, 1.5fr) auto; gap: 2.5rem; align-items: center; justify-content: center; }
-  .editor { border-radius: 18px; background: #0d0e14; border: 1px solid #23252f; box-shadow: 0 40px 80px -40px rgb(40 20 100 / 0.6); overflow: hidden; }
-  .tabs { display: flex; align-items: center; gap: 0.45rem; padding: 0.8rem 1rem; border-bottom: 1px solid #1d1f28; }
-  .dot { width: 11px; height: 11px; border-radius: 50%; }
-  .r { background: #ff5f57; } .y { background: #febc2e; } .g { background: #28c840; }
-  .file { margin-left: 0.8rem; font: 500 0.8rem var(--sl-font-mono); color: #c9cbe0; padding: 0.2rem 0.7rem; border-radius: 6px; background: #1a1c25; }
-  .editor pre { margin: 0; padding: 1.2rem 1.2rem 1.4rem; background: none; border: 0; font-size: 0.92rem; line-height: 1.75; color: #d7d9ea; overflow-x: auto; }
-  .editor :global(.ln) { display: inline-block; width: 2ch; margin-right: 1.2rem; color: #4b4e60; text-align: right; user-select: none; }
-  .editor :global(.k) { color: #c792ea; } .editor :global(.f) { color: #82aaff; } .editor :global(.s) { color: #c3e88d; } .editor :global(.p) { color: #ffcb6b; } .editor :global(.n) { color: #f78c6c; }
-  .editor :global(.caret) { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom; background: #a98bff; animation: blink 1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  .status { display: flex; align-items: center; gap: 0.55rem; padding: 0.6rem 1rem; font: 500 0.78rem var(--sl-font-mono); color: #9a9db3; background: #111219; border-top: 1px solid #1d1f28; }
-  #status-dot { width: 8px; height: 8px; border-radius: 50%; background: #5ee08e; }
-  #status-dot[data-state='busy'] { background: #febc2e; }
-  .status .right { margin-left: auto; color: #5f6276; }
-  .phone { width: 230px; padding: 9px; border-radius: 38px; background: linear-gradient(145deg, #2a2b33, #0e0f13); box-shadow: inset 0 0 0 1.5px #3b3d47, 0 30px 60px -25px rgb(30 15 80 / 0.55); }
-  .screen { position: relative; height: 440px; border-radius: 30px; background: #fcf7ff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.2rem; text-align: center; }
-  .screen .title { font: 600 1.35rem/1.25 var(--sl-font); color: #1b1b1f; margin: 0; }
-  .screen .button { padding: 0.55rem 1.1rem; border-radius: 999px; background: #6750a4; color: #fff; font-weight: 600; font-size: 0.85rem; }
-  .screen .pill { position: absolute; top: 18px; padding: 0.25rem 0.7rem; border-radius: 999px; background: #1b1b1f; color: #fff; font-size: 0.72rem; font-weight: 600; opacity: 0; }
+  .video { margin: 0; }
+  .video video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 20px; border: 1px solid var(--sl-color-hairline); background: #1c1834; box-shadow: 0 40px 90px -40px rgb(60 30 160 / 0.7); }
+  .video figcaption { margin-top: 0.9rem; text-align: center; font-size: 0.85rem; color: var(--sl-color-gray-3); }
 
   /* Bento */
   .bento { margin-top: 6rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
@@ -278,13 +218,9 @@ const features = [
   .final > p { color: var(--sl-color-gray-3); margin: 0.8rem 0 1.8rem; }
   .final .ctas { justify-content: center; margin: 0; }
 
-  @media (prefers-reduced-motion: reduce) {
-    .editor :global(.caret) { animation: none; }
-  }
   @media (max-width: 56rem) {
     .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
     .scene { max-width: 26rem; margin: 0 auto; }
-    .demo-body { grid-template-columns: minmax(0, 1fr); justify-items: center; }
     .bento { grid-template-columns: minmax(0, 1fr); }
     .card.wide, .card.full { grid-column: auto; }
   }

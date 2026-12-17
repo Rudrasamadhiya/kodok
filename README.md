@@ -14,6 +14,12 @@ Save a Kotlin file and it is running on the phone a few seconds later. No USB ca
 
 **[Download](https://rudrasamadhiya.github.io/kodok/go/)** · **[Docs](https://rudrasamadhiya.github.io/kodok/)** · **[Release notes](https://rudrasamadhiya.github.io/kodok/download/changelog/)**
 
+<br>
+
+<a href="https://rudrasamadhiya.github.io/kodok/demo/kodok-demo.mp4"><img src="brand/readme/kodok-demo.gif" width="860" alt="Three edits saved in App.kt on the PC; each one shows on a real Android phone a second or two later"></a>
+
+<sub>Real recording: <code>examples/hello</code> on a Samsung Galaxy A70s. Each save is on the phone in under two seconds.</sub>
+
 </div>
 
 Kodok does for Kotlin and Jetpack Compose what Expo Go does for React Native. Run `kodok start` in
