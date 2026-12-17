@@ -6,7 +6,7 @@ sidebar:
 ---
 
 ```
-Your computer: kotlingo start                    Phone: Kotlin Go app
+Your computer: kodok start                    Phone: Kodok app
 ─────────────────────────────                    ───────────────────
 Gradle describes the project (once)              Compose, AndroidX, CameraX… built in (the SDK)
 watch res/ ─► aapt2 (per folder, cached)         ◄── WebSocket: building / ready / errors
@@ -19,7 +19,7 @@ libraries the app lacks ─► convert (once)
 
 ## Reading the project
 
-`kotlingo start` runs your project's own Gradle wrapper with an init script. Gradle runs your code
+`kodok start` runs your project's own Gradle wrapper with an init script. Gradle runs your code
 generators (KSP, kapt, BuildConfig) and describes every Android module: source and resource folders,
 merged manifest, Kotlin compiler plugins, and every library with its jars and resources. No APK is built
 and none of your files change.
@@ -27,16 +27,16 @@ and none of your files change.
 ## The first screen
 
 The launcher activity comes from your merged manifest. What its `setContent { … }` shows becomes your app's
-entry in Kotlin Go; your `Application` class is created too. `by viewModels()` becomes `viewModel()`.
+entry in Kodok; your `Application` class is created too. `by viewModels()` becomes `viewModel()`.
 
 ## Libraries
 
 Each library your app uses is sorted, the way Expo Go separates JavaScript from native code:
 
-- **Built in**: the Kotlin Go app carries it ([SDK](/kotlin-go/reference/sdk/)). Your app uses the app's version.
+- **Built in**: the Kodok app carries it ([SDK](/kodok/reference/sdk/)). Your app uses the app's version.
 - **Sent**: a plain Kotlin or Java library the app lacks is converted once and downloaded once.
 - **Limited**: native code, manifest components and build-time plugins need a
-  [development build](/kotlin-go/build/development/). The terminal names each one.
+  [development build](/kodok/build/development/). The terminal names each one.
 
 ## Every save
 
@@ -46,5 +46,5 @@ SHA-256, and restarts your app's composition on the new code.
 
 ## Finding each other
 
-The dev server announces itself on your Wi-Fi (mDNS, `_kotlingo._tcp`), so the app lists it with its name
-and icon. It also prints a QR code and `kotlingo://` links. See [Open on your phone](/kotlin-go/develop/open-on-phone/).
+The dev server announces itself on your Wi-Fi (mDNS, `_kodok._tcp`), so the app lists it with its name
+and icon. It also prints a QR code and `kodok://` links. See [Open on your phone](/kodok/develop/open-on-phone/).

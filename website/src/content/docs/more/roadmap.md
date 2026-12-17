@@ -1,6 +1,6 @@
 ---
 title: Roadmap
-description: What is coming to Kotlin Go.
+description: What is coming to Kodok.
 sidebar:
   order: 4
 ---

@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Kotlin Go is built in the open by people with different backgrounds and levels of experience. We want
+Kodok is built in the open by people with different backgrounds and levels of experience. We want
 taking part to be welcoming and safe for everyone.
 
 ## What we expect
@@ -27,7 +27,7 @@ project, such as its social accounts or events.
 ## Reporting
 
 Report a problem privately to the maintainers through
-[GitHub's private reporting](https://github.com/Rudrasamadhiya/kotlin-go/security/advisories/new) or by
+[GitHub's private reporting](https://github.com/Rudrasamadhiya/kodok/security/advisories/new) or by
 contacting a maintainer directly on GitHub. Reports are kept confidential.
 
 ## What maintainers may do

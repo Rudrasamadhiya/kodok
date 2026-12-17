@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds the macOS installer package for the kotlingo CLI (run by .github/workflows/release.yml on macOS):
+# Builds the macOS installer package for the kodok CLI (run by .github/workflows/release.yml on macOS):
 #   node installer/make-art.mjs macos
 #   installer/macos/build-pkg.sh <version> <installDist folder> <arm64|x64> <output folder>
-# The package puts kotlingo, with its own Java, in /usr/local/lib/kotlingo and links
-# /usr/local/bin/kotlingo, which is on the PATH of every macOS terminal.
-# Its pages (welcome, finish) and the panel under the list of steps carry the Kotlin Go icon, as on Windows.
+# The package puts kodok, with its own Java, in /usr/local/lib/kodok and links
+# /usr/local/bin/kodok, which is on the PATH of every macOS terminal.
+# Its pages (welcome, finish) and the panel under the list of steps carry the Kodok icon, as on Windows.
 set -eu
 
 version=$1
@@ -22,17 +22,17 @@ case "$arch" in
 esac
 [ -f "$here/build/background.png" ] || { echo "build-pkg.sh: run node installer/make-art.mjs macos first" >&2; exit 1; }
 
-mkdir -p "$work/root/usr/local/lib/kotlingo" "$work/resources" "$out"
-cp -R "$source/." "$work/root/usr/local/lib/kotlingo/"
-chmod +x "$work/root/usr/local/lib/kotlingo/bin/kotlingo"
+mkdir -p "$work/root/usr/local/lib/kodok" "$work/resources" "$out"
+cp -R "$source/." "$work/root/usr/local/lib/kodok/"
+chmod +x "$work/root/usr/local/lib/kodok/bin/kodok"
 
 pkgbuild \
   --root "$work/root" \
-  --identifier dev.kotlingo.cli \
+  --identifier dev.kodok.cli \
   --version "$version" \
   --scripts "$here/scripts" \
   --install-location / \
-  "$work/kotlingo.pkg"
+  "$work/kodok.pkg"
 
 cp "$here/build/"*.png "$here/resources/style.css" "$work/resources/"
 for page in welcome conclusion; do
@@ -43,7 +43,7 @@ done
 cat > "$work/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Kotlin Go CLI</title>
+  <title>Kodok CLI</title>
   <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
   <background-darkAqua file="background-dark.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
   <welcome file="welcome.html" mime-type="text/html"/>
@@ -52,8 +52,8 @@ cat > "$work/distribution.xml" <<EOF
   <domains enable_localSystem="true"/>
   <allowed-os-versions><os-version min="12.0"/></allowed-os-versions>
   <choices-outline><line choice="cli"/></choices-outline>
-  <choice id="cli" title="Kotlin Go CLI"><pkg-ref id="dev.kotlingo.cli"/></choice>
-  <pkg-ref id="dev.kotlingo.cli" version="$version">kotlingo.pkg</pkg-ref>
+  <choice id="cli" title="Kodok CLI"><pkg-ref id="dev.kodok.cli"/></choice>
+  <pkg-ref id="dev.kodok.cli" version="$version">kodok.pkg</pkg-ref>
 </installer-gui-script>
 EOF
 
@@ -61,4 +61,4 @@ productbuild \
   --distribution "$work/distribution.xml" \
   --resources "$work/resources" \
   --package-path "$work" \
-  "$out/kotlingo-$version-macos-$arch.pkg"
+  "$out/kodok-$version-macos-$arch.pkg"

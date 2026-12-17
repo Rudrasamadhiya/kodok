@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.kotlingo.api"
+    namespace = "dev.kodok.api"
     compileSdk = libs.versions.shellCompileSdk.get().toInt()
     compileSdkMinor = libs.versions.shellCompileSdkMinor.get().toInt()
     defaultConfig { minSdk = libs.versions.shellMinSdk.get().toInt() }

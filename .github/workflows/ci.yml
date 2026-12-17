@@ -1,4 +1,4 @@
-# Tests and builds the Kotlin Go app and the kotlingo CLI on every pull request and push to main.
+# Tests and builds the Kodok app and the kodok CLI on every pull request and push to main.
 name: CI
 
 on:
@@ -30,6 +30,6 @@ jobs:
         run: ./gradlew :shell:assembleDebug :devserver:installDist --console=plain
       - uses: actions/upload-artifact@v5
         with:
-          name: kotlin-go-debug-apk
+          name: kodok-debug-apk
           path: shell/build/outputs/apk/debug/*.apk
           retention-days: 14

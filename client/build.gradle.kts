@@ -5,9 +5,9 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// Talking to the dev server: shared by the Kotlin Go app and the dev client in development builds.
+// Talking to the dev server: shared by the Kodok app and the dev client in development builds.
 android {
-    namespace = "dev.kotlingo.client"
+    namespace = "dev.kodok.client"
     compileSdk = libs.versions.shellCompileSdk.get().toInt()
     compileSdkMinor = libs.versions.shellCompileSdkMinor.get().toInt()
     defaultConfig {

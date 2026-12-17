@@ -6,10 +6,10 @@ sidebar:
 ---
 
 ```sh
-kotlingo build production
+kodok build production
 ```
 
-Runs your `bundleRelease` and writes `.kotlingo/dist/<applicationId>-production.aab`, ready to upload in
+Runs your `bundleRelease` and writes `.kodok/dist/<applicationId>-production.aab`, ready to upload in
 Google Play Console under **Test and release**.
 
 ## Signing

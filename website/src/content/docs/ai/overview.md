@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-`kotlingo mcp` is an [MCP](https://modelcontextprotocol.io) server. An AI coding agent that edits your
+`kodok mcp` is an [MCP](https://modelcontextprotocol.io) server. An AI coding agent that edits your
 project can also **look at the running app and use it**: read the screen, tap, type, scroll, wait for
 results, take screenshots and read logs. It tests its own changes on your real phone.
 
@@ -23,16 +23,16 @@ Jetchat · build 2bc53383
 That is far cheaper than screenshots and exact: the agent taps `e144` rather than guessing pixels.
 Screenshots are there when it needs to see layout or images.
 
-The phone needs nothing extra: no USB debugging, no accessibility service. The Kotlin Go app reads your
+The phone needs nothing extra: no USB debugging, no accessibility service. The Kodok app reads your
 app's Compose semantics directly.
 
 ## How it connects
 
 ```
-AI agent ─stdio─► kotlingo mcp ─HTTP─► kotlingo start ─WebSocket─► Kotlin Go app ─► your app
+AI agent ─stdio─► kodok mcp ─HTTP─► kodok start ─WebSocket─► Kodok app ─► your app
 ```
 
-`kotlingo mcp` finds the dev server serving the folder it runs in (ports 8081–8100), and that dev server
+`kodok mcp` finds the dev server serving the folder it runs in (ports 8081–8100), and that dev server
 passes each command to the phone that opened the project.
 
-Next: [Set up your agent](/kotlin-go/ai/setup/), then the [tools reference](/kotlin-go/ai/tools/).
+Next: [Set up your agent](/kodok/ai/setup/), then the [tools reference](/kodok/ai/tools/).

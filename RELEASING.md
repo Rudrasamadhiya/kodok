@@ -1,6 +1,6 @@
-# Releasing Kotlin Go
+# Releasing Kodok
 
-A release ships the Kotlin Go app (`kotlin-go-<version>.apk`) and the `kotlingo` CLI for every computer,
+A release ships the Kodok app (`kodok-<version>.apk`) and the `kodok` CLI for every computer,
 with one version number. `.github/workflows/release.yml` builds everything from a `v<version>` tag into a
 **draft** release; a maintainer checks the draft against [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) and
 publishes it.
@@ -13,15 +13,15 @@ file and both passwords in a password manager, with a backup.
 
 1. Make the keystore on your own computer (keytool asks for the passwords; type them yourself):
    ```sh
-   keytool -genkeypair -v -keystore kotlin-go-release.jks -alias kotlin-go -keyalg RSA -keysize 4096 -validity 10000
+   keytool -genkeypair -v -keystore kodok-release.jks -alias kodok -keyalg RSA -keysize 4096 -validity 10000
    ```
 2. Add four repository secrets (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
-   | `RELEASE_KEYSTORE_BASE64` | The keystore, base64-encoded: `base64 -w0 kotlin-go-release.jks` (macOS: `base64 -i kotlin-go-release.jks`; Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("kotlin-go-release.jks"))`) |
+   | `RELEASE_KEYSTORE_BASE64` | The keystore, base64-encoded: `base64 -w0 kodok-release.jks` (macOS: `base64 -i kodok-release.jks`; Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("kodok-release.jks"))`) |
    | `RELEASE_KEYSTORE_PASSWORD` | The keystore password |
-   | `RELEASE_KEY_ALIAS` | `kotlin-go` |
+   | `RELEASE_KEY_ALIAS` | `kodok` |
    | `RELEASE_KEY_PASSWORD` | The key password |
 
 On Windows, `scripts\set-release-secrets.ps1` does both steps: it asks for the password once, makes the
@@ -32,7 +32,7 @@ rather than ship an unsigned app when these secrets are missing.
 
 ## Making a release
 
-1. Set the version in `gradle/libs.versions.toml` (`kotlingo = "x.y.z"`) and add the release, with its
+1. Set the version in `gradle/libs.versions.toml` (`kodok = "x.y.z"`) and add the release, with its
    notes, to `website/src/data/releases.json` (`"published": false`). Merge that through a pull request.
 2. Tag the merge commit and push the tag:
    ```sh
@@ -41,7 +41,7 @@ rather than ship an unsigned app when these secrets are missing.
    ```
 3. The **Release** workflow checks the tag matches the version, then builds:
    - the signed APK,
-   - `kotlingo` with its own Java for Windows x64, macOS arm64 and x64, Linux x64 and arm64,
+   - `kodok` with its own Java for Windows x64, macOS arm64 and x64, Linux x64 and arm64,
    - the Windows installer (Inno Setup) and macOS installers (pkg),
    - `install.sh`, `install.ps1` and `SHA256SUMS.txt`,
 

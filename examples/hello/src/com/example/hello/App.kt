@@ -27,7 +27,7 @@ fun App() {
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Hello from Kotlin Go", style = MaterialTheme.typography.headlineMedium)
+                Text("Hello from Kodok", style = MaterialTheme.typography.headlineMedium)
                 Text("Compiled on your PC, loaded without an install.")
                 CounterButton(taps, onTap = { taps++ })
             }
