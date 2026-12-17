@@ -27,8 +27,7 @@
         "The `kodok` CLI for Windows, macOS and Linux comes with its own Java: install it with the installer or the one-line install, then run `kodok start` in your project.",
         "Connect the Kodok app over Wi-Fi with the terminal's QR code, or over USB.",
         "Development builds and preview builds from the phone: the PC builds the app's own APK with Gradle and the phone installs it, or shares it.",
-        "Projects use `kodok.json` and a `.kodok` folder, links start with `kodok://`, and settings are `KODOK_*` variables.",
-        "A Google Play version of the app, which installs builds through the phone's browser."
+        "Projects use `kodok.json` and a `.kodok` folder, links start with `kodok://`, and settings are `KODOK_*` variables."
       ]
     }
   ]
