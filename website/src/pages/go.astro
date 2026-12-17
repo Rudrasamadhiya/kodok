@@ -11,7 +11,7 @@ import appProfile from '../assets/app-profile.webp';
 import appRunning from '../assets/app-running.webp';
 import QRCode from 'qrcode';
 import CliDownload from '../components/CliDownload.astro';
-import { appFile, cliPrefix, asset, installCommands, pinnedInstallCommands, releasePage, releases } from '../data/releases.mjs';
+import { appFile, asset, installCommands, pinnedInstallCommands, releasePage, releases } from '../data/releases.mjs';
 
 const docs = (path) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 // The newest release, published or about to be (its links work once it is on GitHub Releases).
@@ -24,18 +24,18 @@ const pinned = pinnedInstallCommands(v);
 /** Every file of the release, as Android Studio's "Download options" table lists them. */
 const options = [
   { platform: 'Windows', rows: [
-    { name: 'Installer (.exe)', detail: '64-bit · for your user, no administrator rights', file: `${cliPrefix(v)}-${v}-windows-x64-setup.exe` },
-    { name: 'Archive (.zip)', detail: 'Unzip anywhere; the command is bin\\kodok.bat', file: `${cliPrefix(v)}-${v}-windows-x64.zip` },
+    { name: 'Installer (.exe)', detail: '64-bit · for your user, no administrator rights', file: `kodok-${v}-windows-x64-setup.exe` },
+    { name: 'Archive (.zip)', detail: 'Unzip anywhere; the command is bin\\kodok.bat', file: `kodok-${v}-windows-x64.zip` },
   ] },
   { platform: 'macOS', rows: [
-    { name: 'Installer, Apple silicon (.pkg)', detail: 'M1 and newer', file: `${cliPrefix(v)}-${v}-macos-arm64.pkg` },
-    { name: 'Installer, Intel (.pkg)', detail: 'Intel processors', file: `${cliPrefix(v)}-${v}-macos-x64.pkg` },
-    { name: 'Archive, Apple silicon (.tar.gz)', detail: 'What the one-line install uses', file: `${cliPrefix(v)}-${v}-macos-arm64.tar.gz` },
-    { name: 'Archive, Intel (.tar.gz)', detail: 'What the one-line install uses', file: `${cliPrefix(v)}-${v}-macos-x64.tar.gz` },
+    { name: 'Installer, Apple silicon (.pkg)', detail: 'M1 and newer', file: `kodok-${v}-macos-arm64.pkg` },
+    { name: 'Installer, Intel (.pkg)', detail: 'Intel processors', file: `kodok-${v}-macos-x64.pkg` },
+    { name: 'Archive, Apple silicon (.tar.gz)', detail: 'What the one-line install uses', file: `kodok-${v}-macos-arm64.tar.gz` },
+    { name: 'Archive, Intel (.tar.gz)', detail: 'What the one-line install uses', file: `kodok-${v}-macos-x64.tar.gz` },
   ] },
   { platform: 'Linux', rows: [
-    { name: '64-bit (.tar.gz)', detail: 'Ubuntu, Debian, Fedora, Arch, openSUSE and other glibc distributions', file: `${cliPrefix(v)}-${v}-linux-x64.tar.gz` },
-    { name: 'ARM 64-bit (.tar.gz)', detail: 'ARM servers and boards', file: `${cliPrefix(v)}-${v}-linux-arm64.tar.gz` },
+    { name: '64-bit (.tar.gz)', detail: 'Ubuntu, Debian, Fedora, Arch, openSUSE and other glibc distributions', file: `kodok-${v}-linux-x64.tar.gz` },
+    { name: 'ARM 64-bit (.tar.gz)', detail: 'ARM servers and boards', file: `kodok-${v}-linux-arm64.tar.gz` },
   ] },
   { platform: 'Android', rows: [
     { name: 'Kodok app (.apk)', detail: `Android ${release.minAndroid} and newer`, file: appFile(v) },
