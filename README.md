@@ -78,7 +78,7 @@ projects and settings.
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="website/src/assets/app-home-dark.webp"><img src="website/src/assets/app-home.webp" width="30%" alt="Projects on this network"></picture>
   &nbsp;
-  <img src="website/src/assets/app-connecting.webp" width="30%" alt="A project loading">
+  <img src="website/src/assets/app-connecting.webp" width="30%" alt="A project building">
   &nbsp;
   <img src="website/src/assets/app-running.webp" width="30%" alt="A project running">
 </p>
