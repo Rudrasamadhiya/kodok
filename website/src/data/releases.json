@@ -5,7 +5,7 @@
       "version": "1.1.0",
       "date": "2026-12-18",
       "sdk": 1,
-      "published": false,
+      "published": true,
       "minAndroid": "8.1 (API 27)",
       "notes": [
         "Java apps: the app's Java files are compiled with javac beside its Kotlin, and Kotlin and Java call each other. A save to a `.java` file shows on the phone like a Kotlin one.",
