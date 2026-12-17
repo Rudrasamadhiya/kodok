@@ -11,15 +11,16 @@ const docs = (path) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 const features = [
   { size: 'wide', kicker: 'Live', title: 'Save on your PC. See it on your phone.', text: 'Only the files you changed are compiled. The phone downloads just the new parts and runs them, over Wi-Fi.' },
   { kicker: 'One app', title: 'Every project, no installs', text: 'Kodok runs any Gradle Compose project. Yours show up by themselves, with their own icons.' },
+  { kicker: 'Java', title: 'Kotlin, Java, or both', text: 'Java files compile with javac beside your Kotlin, Java 21 included. Java apps with Views run as a development build.', link: { href: docs('develop/java/'), text: 'Java apps' } },
   { kicker: 'Builds', title: 'Development, preview, production', text: 'kodok build makes a dev build of your app, a shareable APK, or the AAB for Google Play.', code: 'kodok build preview' },
   { kicker: 'AI agents', title: 'Your agent can see the app', text: 'kodok mcp lets Claude Code or Cursor read the screen as text, tap, type and read logs.', snapshot: ['[e144] button "Search"', '[e161] input "Message"', '[e167] button "Send"'] },
-  { kicker: 'Private', title: 'No USB, no account, no cloud', text: 'Your code goes from your PC to your phone over your own Wi-Fi, and nowhere else.' },
+  { size: 'wide', kicker: 'Private', title: 'No USB, no account, no cloud', text: 'Your code goes from your PC to your phone over your own Wi-Fi, and nowhere else.' },
   { size: 'full', kicker: `SDK ${sdk.sdk}`, title: 'The libraries you already use', text: `Kotlin ${sdk.kotlin}, Compose BOM ${sdk.composeBom} and ${sdk.libraries.length} libraries built in. Plain Kotlin and Java libraries are sent to the phone.`, link: { href: docs(`reference/sdk/${sdk.sdk}/`), text: `Every library in SDK ${sdk.sdk}` } },
 ];
 ---
 
 <StarlightPage
-  frontmatter={{ title: 'Native Android at the speed of save', description: 'Run your native Android Compose app on your phone, live from your PC. Like Expo Go, for Kotlin.', template: 'splash' }}
+  frontmatter={{ title: 'Native Android at the speed of save', description: 'Run your native Android app, Kotlin or Java, on your phone, live from your PC. Like Expo Go, for native Android.', template: 'splash' }}
   hasSidebar={false}
 >
   <div class="home">
@@ -30,7 +31,7 @@ const features = [
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h11.6l-4.3-4.3 1.4-1.4L20.4 12l-6.7 6.7-1.4-1.4 4.3-4.3H5v-2Z" /></svg>
         </a>
         <h1 data-hero>Native Android,<br /><span>at the speed of save.</span></h1>
-        <p class="lede" data-hero>Kodok runs your Compose app on your phone straight from your PC. Save a file, see it on the phone. No USB, no install per change, like Expo Go for Kotlin.</p>
+        <p class="lede" data-hero>Kodok runs your Android app, Kotlin or Java, on your phone straight from your PC. Save a file, see it on the phone. No USB, no install per change, like Expo Go for native Android.</p>
         <div class="ctas" data-hero>
           <a class="primary" href={docs('get-started/quick-start/')}>Get started</a>
           <a class="secondary" href={docs('go/')}>Get the app</a>

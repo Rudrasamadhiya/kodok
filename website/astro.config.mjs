@@ -11,7 +11,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Kodok',
-      description: 'Run your Android Compose app on your phone from your PC and see every save live, the way Expo Go runs React Native apps.',
+      description: 'Run your Android app, Kotlin or Java, on your phone from your PC and see every save live, the way Expo Go runs React Native apps.',
       logo: { src: './src/assets/logo.svg' },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
@@ -22,7 +22,7 @@ export default defineConfig({
         // llms.txt, llms-full.txt and llms-small.txt: the whole site as plain text for AI tools.
         starlightLlmsTxt({
           projectName: 'Kodok',
-          description: 'Kodok runs native Android Kotlin/Compose apps live on a phone from a PC, like Expo Go for React Native: a CLI (kodok), a phone app, development/preview/production builds, and an MCP server for AI agents.',
+          description: 'Kodok runs native Android apps (Kotlin, Java, Compose) live on a phone from a PC, like Expo Go for React Native: a CLI (kodok), a phone app, development/preview/production builds, and an MCP server for AI agents.',
         }),
       ],
       sidebar: [

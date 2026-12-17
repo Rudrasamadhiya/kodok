@@ -14,7 +14,7 @@ a [development build](/kodok/build/development/):
 - **Firebase**: its SDKs check the package name and signing key of the installed app, which is Kodok's.
   Plain HTTP backends (Supabase, your own API, Ktor or OkHttp clients) work in Kodok.
 - **A first screen written in Java** (an activity with XML layouts or Views): the Kodok app starts a first
-  screen written in Kotlin with Compose. Java files anywhere else in the app are compiled with `javac`.
+  screen written in Kotlin with Compose. Java files anywhere else in the app are compiled with `javac`; see [Java apps](/kodok/develop/java/).
 - **Build file changes**: restart `kodok start`.
 
 Everything else (UI, navigation, ViewModels, networking, images, camera, media, local storage) works in

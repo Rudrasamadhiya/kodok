@@ -22,9 +22,15 @@ Save a Kotlin or Java file and it is running on the phone a few seconds later. N
 
 </div>
 
-Kodok does for Kotlin and Jetpack Compose what Expo Go does for React Native. Run `kodok start` in
-your project, open the Kodok app on the phone, and every change you save is compiled and shown there.
-Your project stays as it is: Kodok reads it with its own Gradle and adds nothing to it.
+Kodok does for native Android (Kotlin, Java and Jetpack Compose) what Expo Go does for React Native.
+Run `kodok start` in your project, open the Kodok app on the phone, and every change you save is
+compiled and shown there. Your project stays as it is: Kodok reads it with its own Gradle and adds
+nothing to it.
+
+**Java apps too.** Java files are compiled with `javac` beside the Kotlin code, Java 21 included. A
+Compose app with Java files runs in the Kodok app; an app whose first screen is a Java activity with
+Views runs as a [development build](https://rudrasamadhiya.github.io/kodok/build/development/), still
+live on every save. See [Java apps](https://rudrasamadhiya.github.io/kodok/develop/java/).
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-06-playground.svg"><img src="brand/readme/light/kodok-06-playground.svg" width="34" align="absmiddle" alt=""></picture> Quick start
 
@@ -84,7 +90,7 @@ When your app needs more than the Kodok app can run, build it with your project'
 
 | Build | Command | For |
 |:---:|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-04-dev.svg"><img src="brand/readme/light/kodok-04-dev.svg" width="44" alt="Development build"></picture><br>**Development** | `kodok build development`<br>then `kodok start --dev-client` | Native code, Hilt, Firebase, services: your app with Kodok's dev client, still live on every save. Kotlin 2.1+, compileSdk 34+. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-04-dev.svg"><img src="brand/readme/light/kodok-04-dev.svg" width="44" alt="Development build"></picture><br>**Development** | `kodok build development`<br>then `kodok start --dev-client` | Native code, Hilt, Firebase, services: your app with Kodok's dev client, still live on every save. compileSdk 34+; Kotlin 2.1+ if it uses Kotlin. Java-only apps too. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-03-preview.svg"><img src="brand/readme/light/kodok-03-preview.svg" width="44" alt="Preview build"></picture><br>**Preview** | `kodok build preview` | The release APK, shared on your Wi-Fi with a QR code for testers. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-10-accelerator.svg"><img src="brand/readme/light/kodok-10-accelerator.svg" width="44" alt="Production build"></picture><br>**Production** | `kodok build production` | The release AAB for Google Play. |
 

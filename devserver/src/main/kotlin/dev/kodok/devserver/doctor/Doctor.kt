@@ -195,7 +195,7 @@ class Doctor(private val folder: Path, private val runtimeFile: Path, private va
                 generated > 0 -> "${javaFiles.size - generated} Java files and $generated generated ones (annotation processors)"
                 else -> "${plural(javaFiles.size, "Java file")}"
             }
-            add(Verdict.Ok, "$what, compiled with javac beside the Kotlin code")
+            add(Verdict.Ok, "$what, compiled with javac")
         }
         if (libraries.withComponents.isNotEmpty()) {
             add(Verdict.Note, "${plural(libraries.withComponents.size, "library", "libraries")} declare services or receivers only a development build starts")
