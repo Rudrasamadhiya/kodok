@@ -1,0 +1,5 @@
+{
+  "name": "Hello Kodok",
+  "entry": "com.example.hello.App",
+  "sources": ["src"]
+}

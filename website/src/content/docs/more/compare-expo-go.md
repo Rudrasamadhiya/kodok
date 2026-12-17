@@ -1,30 +1,30 @@
 ---
-title: Kotlin Go and Expo Go
-description: How Kotlin Go maps to Expo Go and EAS, for React Native developers.
+title: Kodok and Expo Go
+description: How Kodok maps to Expo Go and EAS, for React Native developers.
 sidebar:
   order: 1
 ---
 
-Kotlin Go follows Expo's model, for native Kotlin and Compose instead of JavaScript.
+Kodok follows Expo's model, for native Kotlin and Compose instead of JavaScript.
 
-| Expo | Kotlin Go |
+| Expo | Kodok |
 |---|---|
-| Expo Go app | Kotlin Go app |
-| `npx expo start` | `kotlingo start` |
+| Expo Go app | Kodok app |
+| `npx expo start` | `kodok start` |
 | Metro bundler | The dev server: Kotlin compiler, D8, aapt2 |
-| Expo SDK versions | [Kotlin Go SDK versions](/kotlin-go/reference/sdk/) |
+| Expo SDK versions | [Kodok SDK versions](/kodok/reference/sdk/) |
 | JS-only npm packages work in Expo Go | Plain Kotlin/Java libraries are sent to the phone |
 | Native modules need a development build | Native code, Hilt, Firebase need a development build |
-| `expo-dev-client` | Kotlin Go's dev client |
-| EAS Build profiles: development, preview, production | `kotlingo build development | preview | production` |
-| `exp://` links and QR | `kotlingo://` links and QR |
+| `expo-dev-client` | Kodok's dev client |
+| EAS Build profiles: development, preview, production | `kodok build development | preview | production` |
+| `exp://` links and QR | `kodok://` links and QR |
 | Dev menu on shake | Dev menu on shake |
-| Expo MCP | `kotlingo mcp` |
+| Expo MCP | `kodok mcp` |
 
 ## Differences
 
 - **Builds run on your computer**, with your Gradle. There is no build cloud.
 - **No account.** Projects and settings stay on the phone.
-- **Updates restart the composition.** Expo's Fast Refresh keeps component state; Kotlin Go resets
+- **Updates restart the composition.** Expo's Fast Refresh keeps component state; Kodok resets
   `remember` state on each save for now.
-- **Android only.** Kotlin Go runs Android apps.
+- **Android only.** Kodok runs Android apps.

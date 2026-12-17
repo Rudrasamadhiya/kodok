@@ -1,11 +1,11 @@
 [versions]
-# Kotlin Go's own version: the shell app, the dev server and the dev client.
-kotlingo = "0.3.1"
+# Kodok's own version: the shell app, the dev server and the dev client.
+kodok = "0.3.1"
 agp = "9.5.3"
 # One Kotlin version for everything: the shell is compiled with it, and the dev server
 # embeds the same compiler + plugins, so loaded code and shell agree on bytecode.
 kotlin = "2.5.0"
-# The Kotlin Go runtime ("SDK"): apps compile against exactly these.
+# The Kodok runtime ("SDK"): apps compile against exactly these.
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
@@ -22,7 +22,7 @@ media3 = "1.11.1"
 zxing = "3.5.4"
 okhttp = "4.12.0"
 # What the published dev client libraries ask of an app: built with Kotlin 2.1, so apps on Kotlin 2.1
-# and newer can make development builds. Kotlin Go's own app and server use the newer ones above.
+# and newer can make development builds. Kodok's own app and server use the newer ones above.
 coroutinesForApps = "1.10.2"
 serializationForApps = "1.8.1"
 jmdns = "3.6.5"

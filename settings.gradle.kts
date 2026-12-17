@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "kotlin-go"
+rootProject.name = "kodok"
 
 include(
     ":protocol",  // messages shared by the dev server and the shell app

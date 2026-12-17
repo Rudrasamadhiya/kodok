@@ -9,9 +9,9 @@ Start one dev server per project, each on its own port:
 
 ```sh
 # terminal 1, in project A
-kotlingo start
+kodok start
 # terminal 2, in project B
-kotlingo start --port 8083
+kodok start --port 8083
 ```
 
 Without `--port`, the second server takes the next free port by itself.

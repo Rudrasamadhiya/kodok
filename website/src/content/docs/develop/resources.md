@@ -1,11 +1,11 @@
 ---
 title: Resources and assets
-description: Strings, drawables, fonts, colors and assets in Kotlin Go.
+description: Strings, drawables, fonts, colors and assets in Kodok.
 sidebar:
   order: 6
 ---
 
-Your `res/` folders and `assets/` work in Kotlin Go: `R.string`, `R.drawable`, `R.font`, `R.color`,
+Your `res/` folders and `assets/` work in Kodok: `R.string`, `R.drawable`, `R.font`, `R.color`,
 `painterResource`, `stringResource`, and library resources too.
 
 - Resources need **Android 11 or newer** on the phone.
@@ -14,4 +14,4 @@ Your `res/` folders and `assets/` work in Kotlin Go: `R.string`, `R.drawable`, `
 - Assets are read with `context.assets` as usual.
 
 Changes to `AndroidManifest.xml` (activities, permissions, theme) need a
-[development build](/kotlin-go/build/development/) rebuild.
+[development build](/kodok/build/development/) rebuild.

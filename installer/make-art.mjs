@@ -1,6 +1,6 @@
 // Makes the installers' pictures from the brand icons, into installer/<windows|macos>/build:
 //   node make-art.mjs windows   (before Inno Setup)
-//     kotlingo.ico            the setup and uninstall icon: the main Kotlin Go rocket
+//     kodok.ico            the setup and uninstall icon: the main Kodok rocket
 //     wizard-large-*.bmp      the welcome and finish panel, at 100% and 200%
 //     wizard-small-*.bmp      the logo in the corner of the other pages
 //     rocket-NN.bmp           the flying rocket shown while installing, as on the phone while a project loads
@@ -23,8 +23,8 @@ if (!['windows', 'macos', 'terminal'].includes(platform)) {
 }
 const out = join(here, platform, 'build');
 const icons = join(here, '../brand/icons/light');
-const main = readFileSync(join(icons, 'kotlin-go-01-primary.svg'));
-const blue = readFileSync(join(icons, 'kotlin-go-02-default.svg'), 'utf8');
+const main = readFileSync(join(icons, 'kodok-01-primary.svg'));
+const blue = readFileSync(join(icons, 'kodok-02-default.svg'), 'utf8');
 if (platform !== 'terminal') mkdirSync(out, { recursive: true });
 
 /** 24-bit BMP, the format Inno Setup's wizard reads. */
@@ -81,7 +81,7 @@ async function windowsArt() {
     header.writeUInt32LE(offset, entry + 12);
     offset += images[i].length;
   });
-  writeFileSync(join(out, 'kotlingo.ico'), Buffer.concat([header, ...images]));
+  writeFileSync(join(out, 'kodok.ico'), Buffer.concat([header, ...images]));
 
   // ---- Welcome panel: the main rocket over the site's night-sky violet. --------------------------------
   const panel = (w, h) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 164 314" preserveAspectRatio="none">
@@ -92,10 +92,10 @@ async function windowsArt() {
     <rect width="164" height="314" fill="url(#sky)"/>
     <rect width="164" height="314" fill="url(#glow)"/>
     <g fill="#ffffff"><circle cx="22" cy="40" r="0.9" opacity="0.6"/><circle cx="140" cy="28" r="0.7" opacity="0.5"/><circle cx="128" cy="92" r="1" opacity="0.6"/><circle cx="30" cy="150" r="0.6" opacity="0.4"/><circle cx="148" cy="186" r="0.8" opacity="0.5"/><circle cx="16" cy="232" r="0.7" opacity="0.4"/><circle cx="120" cy="268" r="0.6" opacity="0.4"/></g>
-    <text x="82" y="212" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="19" fill="#ffffff">Kotlin Go</text>
+    <text x="82" y="212" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="19" fill="#ffffff">Kodok</text>
     <text x="82" y="232" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" fill="#cfc4ff">Native Android at the</text>
     <text x="82" y="244" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" fill="#cfc4ff">speed of save</text>
-    <text x="82" y="298" text-anchor="middle" font-family="Consolas, monospace" font-size="8.5" fill="#9d8cff">$ kotlingo start</text>
+    <text x="82" y="298" text-anchor="middle" font-family="Consolas, monospace" font-size="8.5" fill="#9d8cff">$ kodok start</text>
   </svg>`);
   // The modern wizard's panel is 240 x 459 at 100%: the design's 164 x 314, scaled.
   for (const scale of [1, 2]) {
@@ -135,7 +135,7 @@ async function windowsArt() {
 async function macosArt() {
   for (const [file, name, tagline] of [['background.png', '#1d1640', '#6b5fa5'], ['background-dark.png', '#ffffff', '#cfc4ff']]) {
     const text = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="400" viewBox="0 0 180 200">
-      <text x="90" y="138" text-anchor="middle" font-family="Helvetica Neue, Segoe UI, Arial, sans-serif" font-weight="700" font-size="17" fill="${name}">Kotlin Go</text>
+      <text x="90" y="138" text-anchor="middle" font-family="Helvetica Neue, Segoe UI, Arial, sans-serif" font-weight="700" font-size="17" fill="${name}">Kodok</text>
       <text x="90" y="156" text-anchor="middle" font-family="Helvetica Neue, Segoe UI, Arial, sans-serif" font-size="10" fill="${tagline}">Native Android at the speed of save</text>
     </svg>`);
     const logo = await png(main, 144);
@@ -157,7 +157,7 @@ async function macosArt() {
 //                   flickers between three lengths every 0.14 s (as in the phone's loader), and stars
 //                   stream down past it, the near ones twice as fast
 //   <size>_LEAVING  8 frames: the blue rocket's pixels go out, in a scattered order, and the stars fade
-//   <size>_TYPING   16 frames: the main Kotlin Go icon typed into the welcome box, character by character
+//   <size>_TYPING   16 frames: the main Kodok icon typed into the welcome box, character by character
 //                   in reading order behind a cursor; the last frame is the whole icon
 //   <size>_SPIN     24 frames: the icon turned about its upright axis in 15 degree steps, face on first;
 //                   SPIN_ORDER plays them three times round, fast slowing to still, ending face on

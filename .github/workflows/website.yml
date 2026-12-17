@@ -1,4 +1,4 @@
-# Publishes website/ to GitHub Pages: https://rudrasamadhiya.github.io/kotlin-go/
+# Publishes website/ to GitHub Pages: https://rudrasamadhiya.github.io/kodok/
 # In the repository settings, set Pages → Source to "GitHub Actions" once.
 name: Website
 

@@ -1,34 +1,34 @@
 ---
 title: Development builds
-description: Your own app with Kotlin Go inside — native code, Hilt and Firebase, still live on every save.
+description: Your own app with Kodok inside — native code, Hilt and Firebase, still live on every save.
 sidebar:
   order: 2
 ---
 
 A development build is **your app** — its package name, name, icon, manifest, native libraries and
-every dependency — with Kotlin Go's **dev client** added. It opens to a screen where you pick your dev
+every dependency — with Kodok's **dev client** added. It opens to a screen where you pick your dev
 server, then runs the newest code from your computer on every save.
 
-Use it when your project needs something the [Kotlin Go app cannot run](/kotlin-go/develop/limitations/).
+Use it when your project needs something the [Kodok app cannot run](/kodok/develop/limitations/).
 
 ## Make one
 
 ```sh
-kotlingo build development
+kodok build development
 ```
 
 This runs your `assembleDebug` with the dev client added to debug builds only (your release builds never
-carry it). The APK is written to `.kotlingo/dist/<applicationId>-development.apk`. Install it on the phone
+carry it). The APK is written to `.kodok/dist/<applicationId>-development.apk`. Install it on the phone
 (copy the file, or `adb install`).
 
 The app needs **Kotlin 2.1 or newer** and **compileSdk 34 or newer**: the dev client's libraries are built
-for those. On an older Kotlin, `kotlingo build development` says so and which version you have. The
+for those. On an older Kotlin, `kodok build development` says so and which version you have. The
 development build runs on Android 7.0 and newer, even when the app's minSdk is lower; your own builds keep it.
 
 ## Run it
 
 ```sh
-kotlingo start --dev-client
+kodok start --dev-client
 ```
 
 Open your app on the phone. The first time, it shows **Development build**: pick your computer under
@@ -39,7 +39,7 @@ Shake the phone for the menu: **Reload**, **Change dev server**, **Run the insta
 
 ## When to build again
 
-| Change | Live with `--dev-client` | Needs `kotlingo build development` |
+| Change | Live with `--dev-client` | Needs `kodok build development` |
 |---|---|---|
 | Kotlin code | Yes | |
 | Resources, manifest | | Yes |

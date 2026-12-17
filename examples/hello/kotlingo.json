@@ -1,5 +1,0 @@
-{
-  "name": "Hello Kotlin Go",
-  "entry": "com.example.hello.App",
-  "sources": ["src"]
-}

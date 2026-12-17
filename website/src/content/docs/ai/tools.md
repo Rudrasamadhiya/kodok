@@ -1,6 +1,6 @@
 ---
 title: Tools reference
-description: Every tool of the kotlingo MCP server, with its parameters.
+description: Every tool of the kodok MCP server, with its parameters.
 sidebar:
   order: 3
 ---
@@ -90,5 +90,5 @@ Press back: closes a dialog or goes to the previous screen.
 Start the app over from its current build, with fresh state.
 
 :::note
-Development builds do not answer these tools yet; open the project in the Kotlin Go app for agent work.
+Development builds do not answer these tools yet; open the project in the Kodok app for agent work.
 :::

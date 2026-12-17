@@ -1,0 +1,207 @@
+// Kodok: asks a project's own Gradle build what it is made of. Applied by `kodok start` as
+// `gradlew -I <this file> kodokModel`; the project's files are never changed and no APK is built.
+//
+// Every Android module gets `kodokModel`, which writes build/kodok/model.json and prints its
+// path after KODOK_MODEL. Code generators (KSP, kapt, BuildConfig...) run first, because the
+// model lists their output folders.
+
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.file.FileCollection
+
+allprojects { project ->
+    project.plugins.withId('com.android.application') { addKodokModel(project, 'application') }
+    project.plugins.withId('com.android.library') { addKodokModel(project, 'library') }
+}
+
+/** Gradle plugins that rewrite or add to the app's code at build time, which Kodok cannot repeat. */
+def buildTimePlugins(Project project) {
+    [
+        'com.google.dagger.hilt.android': 'Hilt',
+        'com.google.gms.google-services': 'Google services (Firebase)',
+        'com.google.firebase.crashlytics': 'Firebase Crashlytics',
+    ].findAll { id, name -> project.plugins.hasPlugin(id) }.values() as List
+}
+
+/** The Kotlin Gradle plugin's version, like 2.3.21: what `kodok doctor` checks. Null when it cannot be read. */
+def kotlinVersion(Project project) {
+    def plugin = project.plugins.find { it.class.name.startsWith('org.jetbrains.kotlin') && it.respondsTo('getPluginVersion') }
+    try { plugin?.pluginVersion } catch (Throwable ignored) { null }
+}
+
+/** The API level the module compiles against, like 36. Null when it cannot be read. */
+def compileSdk(Project project) {
+    try {
+        def android = project.extensions.getByName('android')
+        def level = android.hasProperty('compileSdk') ? android.compileSdk : null
+        level != null ? level as Integer : (android.compileSdkVersion =~ /\d+/)[0] as Integer
+    } catch (Throwable ignored) { null }
+}
+
+/** Kotlin compiler plugins Kodok brings its own copy of, by the Gradle plugin that applies them. */
+def kotlinPlugins(Project project) {
+    def found = []
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.compose')) found << 'compose'
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.serialization')) found << 'serialization'
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.plugin.parcelize') || project.plugins.hasPlugin('kotlin-parcelize')) found << 'parcelize'
+    found
+}
+
+void addKodokModel(Project project, String kind) {
+    def components = project.extensions.getByName('androidComponents')
+    // -Pkodok.variant=standardDebug picks a flavour; otherwise the first debug variant is used.
+    def wanted = project.findProperty('kodok.variant')
+    boolean chosen = false
+    components.onVariants(components.selector().withBuildType('debug')) { variant ->
+        if (chosen || (wanted != null && variant.name != wanted)) return
+        chosen = true
+
+        // Every Kotlin and Java folder, generated ones included: as task inputs they make Gradle run the generators.
+        def sources = project.files()
+        if (variant.sources.kotlin != null) sources.from(variant.sources.kotlin.all)
+        if (variant.sources.java != null) sources.from(variant.sources.java.all)
+        def resources = variant.sources.res?.all
+        def assets = variant.sources.assets?.all
+        def manifest = kind == 'application' ? variant.artifacts.get(
+            Class.forName('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST', true, variant.class.classLoader)
+                .getField('INSTANCE').get(null)) : null
+        def runtimeClasspath = project.configurations.getByName("${variant.name}RuntimeClasspath")
+        def compileClasspath = project.configurations.getByName("${variant.name}CompileClasspath")
+
+        def output = project.layout.buildDirectory.file('kodok/model.json')
+        // For a development build (kodok start --dev-client) code compiles against the app's own R class.
+        def devClient = kind == 'application' && project.findProperty('kodok.devClient') == 'true'
+        def variantTitle = variant.name.capitalize()
+        project.tasks.register('kodokModel') { task ->
+            if (devClient) task.dependsOn("process${variantTitle}Resources")
+            task.inputs.files(sources)
+            // What the module's own Kotlin and Java compiles take in: every code generator puts its output
+            // there, through the variant API (KSP 2) or the Kotlin source set (KSP 1, kapt, others). As
+            // inputs they make Gradle run each generator, whichever way it is wired in.
+            def compiled = project.files(['Kotlin', 'JavaWithJavac'].collect { language ->
+                def compile = project.tasks.findByName("compile${variantTitle}${language}")
+                compile == null ? [] : compile.hasProperty('sources') ? compile.sources : compile.hasProperty('source') ? compile.source : []
+            })
+            task.inputs.files(compiled)
+            if (resources != null) task.inputs.files(resources)
+            if (assets != null) task.inputs.files(assets)
+            if (manifest != null) task.inputs.file(manifest)
+            // Modules whose jars are listed as libraries are built first.
+            if (kind == 'application') {
+                [runtimeClasspath, compileClasspath].each { classpath ->
+                    task.inputs.files(classpath.incoming.artifactView {
+                        attributes { it.attribute(Attribute.of('artifactType', String), 'android-classes-jar') }
+                        componentFilter { id -> isJarModule(project, id, devClient) }
+                    }.files)
+                }
+            }
+            task.outputs.upToDateWhen { false }
+            task.doLast {
+                def model = [
+                    path            : project.path,
+                    kind            : kind,
+                    projectName     : project.rootProject.name,
+                    namespace       : variant.namespace.get(),
+                    minSdk          : variant.minSdk.apiLevel,
+                    compileSdk      : compileSdk(project),
+                    kotlinVersion   : kotlinVersion(project),
+                    applicationId   : kind == 'application' ? variant.applicationId.get() : null,
+                    projectDir      : project.projectDir.absolutePath,
+                    buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
+                    sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath +
+                        generatedRoots(compiled, project.layout.buildDirectory.get().asFile)).unique().sort(),
+                    // Lowest priority first, the order aapt2 overlays them in.
+                    resources       : resources == null ? [] :
+                        resources.get().reverse().collect { layer -> layer.collect { it.asFile.absolutePath }.findAll { new File(it).isDirectory() } }.findAll { !it.isEmpty() },
+                    // Lowest priority first too; files a later folder has replace an earlier one's.
+                    assets          : assets == null ? [] :
+                        assets.get().reverse().flatten().collect { it.asFile }.findAll { it.isDirectory() && it.list()?.length > 0 }*.absolutePath,
+                    manifest        : manifest == null ? null : manifest.get().asFile.absolutePath,
+                    kotlinPlugins   : kotlinPlugins(project),
+                    buildTimePlugins: buildTimePlugins(project),
+                    libraries       : kind == 'application' ? libraries(project, runtimeClasspath, compileClasspath, devClient) : [],
+                    devClientCode   : isDevClientModule(project),
+                    // AGP 9 dropped "not_namespaced" from the folder's name; earlier versions have it.
+                    rClassJar       : devClient ? ['compile_and_runtime_r_class_jar', 'compile_and_runtime_not_namespaced_r_class_jar'].findResult { folder ->
+                        project.fileTree(project.layout.buildDirectory.dir("intermediates/$folder/${variant.name}"))
+                            .matching { it.include('**/R.jar') }.files.find()?.absolutePath
+                    } : null,
+                ]
+                def file = output.get().asFile
+                file.parentFile.mkdirs()
+                file.text = JsonOutput.prettyPrint(JsonOutput.toJson(model))
+                println "KODOK_MODEL ${file.absolutePath}"
+            }
+        }
+    }
+}
+
+/**
+ * The folders generated sources among [compiled] sit in, found from each file's package: a generator's
+ * output folder, wherever the generator writes it.
+ */
+def generatedRoots(FileCollection compiled, File buildDir) {
+    compiled.files.findAll { it.isFile() && it.path.startsWith(buildDir.path) && (it.name.endsWith('.kt') || it.name.endsWith('.java')) }
+        .collect { file ->
+            // Names can be quoted: package com.example.`data`.local
+            def match = file.text =~ /(?m)^\s*package\s+([\w.`]+)/
+            def folder = file.parentFile
+            (match.find() ? match.group(1).split('\\.').length : 0).times { folder = folder.parentFile }
+            folder.absolutePath
+        }.unique()
+}
+
+/**
+ * Every external library the app runs with, by `group:name:version`, with what Kodok needs to
+ * ship it: class jars to run and to compile against, Android resources and assets, manifest, native code.
+ */
+def libraries(Project project, runtimeClasspath, compileClasspath, boolean devClient) {
+    def byType = { configuration, String type ->
+        def found = [:].withDefault { [] }
+        configuration.incoming.artifactView {
+            attributes { it.attribute(Attribute.of('artifactType', String), type) }
+            lenient(true)
+        }.artifacts.each { artifact ->
+            def id = artifact.id.componentIdentifier
+            if (id instanceof ModuleComponentIdentifier) found["${id.group}:${id.module}:${id.version}"] << artifact.file.absolutePath
+            else if (isJarModule(project, id, devClient)) found[id.displayName] << artifact.file.absolutePath
+        }
+        found
+    }
+    def runtimeJars = byType(runtimeClasspath, 'android-classes-jar')
+    def compileJars = byType(compileClasspath, 'android-classes-jar')
+    def res = byType(runtimeClasspath, 'android-res')
+    def assets = byType(runtimeClasspath, 'android-assets')
+    def manifests = byType(runtimeClasspath, 'android-manifest')
+    def jni = byType(runtimeClasspath, 'android-jni')
+    runtimeJars.keySet().sort().collect { id ->
+        [
+            id         : id,
+            jars       : runtimeJars[id],
+            compileJars: compileJars[id],
+            resources  : res[id].findAll { new File(it).isDirectory() && new File(it).list()?.length > 0 },
+            assets     : assets[id].findAll { new File(it).isDirectory() && new File(it).list()?.length > 0 },
+            manifest   : manifests[id].find(),
+            nativeCode : jni[id].any { dir -> def f = new File(dir); f.isDirectory() && f.listFiles().any { abi -> abi.list()?.length > 0 } },
+        ]
+    }
+}
+
+/**
+ * A module of this build whose code comes as a jar, like a library's: plain JVM modules, and in a
+ * development build the dev client's own modules, which always run from the installed APK.
+ */
+boolean isJarModule(Project project, id, boolean devClient) {
+    if (!(id instanceof ProjectComponentIdentifier)) return false
+    def module = project.rootProject.findProject(id.projectPath)
+    if (module == null) return false
+    if (devClient && isDevClientModule(module)) return true
+    !module.plugins.hasPlugin('com.android.library') && !module.plugins.hasPlugin('com.android.application')
+}
+
+/** Kodok's own dev client code, when the project is Kodok itself. */
+boolean isDevClientModule(Project module) {
+    module.group == 'dev.kodok' && module.name in ['protocol', 'client', 'devclient']
+}

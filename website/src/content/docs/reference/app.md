@@ -1,18 +1,18 @@
 ---
-title: Kotlin Go app
-description: The screens and settings of the Kotlin Go app.
+title: Kodok app
+description: The screens and settings of the Kodok app.
 ---
 
 ## Projects
 
-- **Scan QR code**: opens the camera to scan a `kotlingo start` code.
-- **Enter link**: type a `kotlingo://` address.
+- **Scan QR code**: opens the camera to scan a `kodok start` code.
+- **Enter link**: type a `kodok://` address.
 - **On this network**: dev servers on your Wi-Fi, with name, icon and state (building, ready, error).
 - **Recently opened**: projects you opened, newest first. Remove one with ✕.
 
 ## Profile
 
-Kotlin Go has no account. The profile is stored **on the phone only**.
+Kodok has no account. The profile is stored **on the phone only**.
 
 - **Name**: shown at the top; tap **Edit**.
 - **Stats**: projects opened, dev servers found, SDK.
@@ -23,8 +23,8 @@ Kotlin Go has no account. The profile is stored **on the phone only**.
 
 ## Links
 
-Kotlin Go opens `kotlingo://host:port` links from anywhere: the camera app, a browser, a chat.
+Kodok opens `kodok://host:port` links from anywhere: the camera app, a browser, a chat.
 
 ## Inside a project
 
-A status pill at the top, and the [dev menu](/kotlin-go/develop/dev-menu/) on shake.
+A status pill at the top, and the [dev menu](/kodok/develop/dev-menu/) on shake.

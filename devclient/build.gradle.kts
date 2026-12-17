@@ -5,10 +5,10 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// Added to an app's debug build by `kotlingo build development`. Plain Android views, so it works
+// Added to an app's debug build by `kodok build development`. Plain Android views, so it works
 // with whatever versions of Compose and AndroidX the app uses.
 android {
-    namespace = "dev.kotlingo.devclient"
+    namespace = "dev.kodok.devclient"
     compileSdk = libs.versions.shellCompileSdk.get().toInt()
     compileSdkMinor = libs.versions.shellCompileSdkMinor.get().toInt()
     defaultConfig {
