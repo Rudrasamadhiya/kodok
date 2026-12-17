@@ -139,13 +139,9 @@ class LauncherEntry private constructor(
             }
             val qualified = launcherActivity(root)?.let(::qualify)
                 ?: throw IllegalArgumentException("The app's manifest has no launcher activity (MAIN / LAUNCHER)")
-            val source = kotlinSource(qualified, sourceRoots) ?: throw IllegalArgumentException(
-                if (javaSource(qualified, sourceRoots)) {
-                    "${qualified.substringAfterLast('.')}, the app's first screen, is written in Java. The Kodok app runs a first screen " +
-                        "written in Kotlin with Compose; run this app as a development build, which runs its own activities: " +
-                        "kodok build development, then kodok start --dev-client"
-                } else "No Kotlin source for the launcher activity $qualified",
-            )
+            val source = kotlinSource(qualified, sourceRoots)
+                ?: if (javaSource(qualified, sourceRoots)) throw JavaFirstScreen(qualified.substringAfterLast('.'))
+                else throw IllegalArgumentException("No Kotlin source for the launcher activity $qualified")
             // Only the app's own Application runs: one from a library (MultiDexApplication, Hilt's) is not its setup.
             val application = root.children("application").firstOrNull()?.getAttributeNS(ANDROID, "name")
                 ?.takeIf { it.isNotBlank() }?.let(::qualify)
@@ -375,3 +371,9 @@ class LauncherEntry private constructor(
         }
     }
 }
+
+/** The app's launcher activity is written in Java: the Kodok app can't run it, a development build can. */
+class JavaFirstScreen(val activity: String) : IllegalArgumentException(
+    "$activity, the app's first screen, is written in Java. The Kodok app runs a first screen written in Kotlin with Compose; " +
+        "run this app as a development build, which runs its own activities: kodok build development, then kodok start --dev-client",
+)

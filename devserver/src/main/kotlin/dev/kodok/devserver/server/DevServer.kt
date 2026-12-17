@@ -255,7 +255,7 @@ class DevServer(
                     (if (target == primary) "" else "Development build: ") + "Built in ${shortTime(outcome.total)}" +
                         (slowest?.let { (step, time) -> " ($step ${shortTime(time)})" } ?: "") +
                         " · ${outcome.compiled}" +
-                        if (outcome.warnings > 0) " · ${outcome.warnings} warnings" else "",
+                        if (outcome.warnings > 0) " · ${outcome.warnings} warning${if (outcome.warnings == 1) "" else "s"}" else "",
                 )
                 BuildState.Ready(outcome.bundle, outcome.total, target.project.libraries.ownPackages)
             }
