@@ -167,7 +167,7 @@ class DevServer(
                     get(kind.apkPath) {
                         val apk = job.apk() ?: return@get call.respond(HttpStatusCode.NotFound)
                         Console.info("The phone is downloading ${apk.fileName}")
-                        // Saved under the app's name when the browser downloads it (Kodok from Google Play, or Download).
+                        // Saved under the app's name when the browser downloads it (the Download button).
                         call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, apk.fileName.toString()).toString())
                         call.respondFile(apk.toFile())
                     }

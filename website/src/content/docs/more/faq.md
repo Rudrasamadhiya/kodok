@@ -5,11 +5,10 @@ sidebar:
   order: 3
 ---
 
-## Is Kodok on Google Play?
+## Where do I get the Kodok app?
 
-Not yet. Kodok downloads and runs code from your computer, which Google Play's policies restrict for
-store apps. It is distributed as an APK on [GitHub Releases](https://github.com/Rudrasamadhiya/kodok/releases).
-Your **own** apps, built with `kodok build production`, go to Google Play as usual.
+From [GitHub Releases](https://github.com/Rudrasamadhiya/kodok/releases), as an APK, or from the
+[download page](https://rudrasamadhiya.github.io/kodok/go/).
 
 ## Does it work with XML layouts?
 

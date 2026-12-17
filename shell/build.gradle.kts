@@ -19,7 +19,7 @@ android {
         targetSdk = libs.versions.shellTargetSdk.get().toInt()
         // One version for the app and the CLI, in gradle/libs.versions.toml; release tags must match it.
         versionName = libs.versions.kodok.get()
-        // Grows with every version, as Google Play needs: 1.0.0 is 10000, 1.2.3 is 10203.
+        // Grows with every version, so a newer APK installs over an older one: 1.0.0 is 10000, 1.2.3 is 10203.
         versionCode = versionName!!.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
 
@@ -28,11 +28,6 @@ android {
             // Loaded apps may call any class of the runtime below, so nothing can be shrunk away.
             isMinifyEnabled = false
             // Unsigned here: the release workflow signs it with the release key (see RELEASING.md).
-        }
-        // For Google Play: the release, without the permission to install apps (src/play).
-        create("play") {
-            initWith(getByName("release"))
-            matchingFallbacks += "release"
         }
     }
 

@@ -44,8 +44,6 @@ private sealed interface Step {
     data class Ready(val megabytes: Long, val note: String? = null) : Step
     data class Downloading(val share: Float) : Step
     data object Installing : Step
-    /** Given to the browser to download and install: Kodok from Google Play can't install apps. */
-    data object InBrowser : Step
     /** Installed as [packageName]; null when Android did not say. */
     data class Installed(val packageName: String?) : Step
     /** [rebuild] when the build itself failed: trying again builds again. */
@@ -117,11 +115,6 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
     }
 
     fun install() = scope.launch {
-        if (!installer.installsItself) {
-            installer.openInBrowser()
-            step = Step.InBrowser
-            return@launch
-        }
         step = try {
             val apk = installer.download { step = Step.Downloading(it) }
             step = Step.Installing
@@ -209,14 +202,6 @@ fun BuildSheet(server: ServerAddress, build: PhoneBuild, appName: String, onDism
                 Step.Installing -> {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Note("Confirm the install when Android asks. The first time, allow installs from Kodok.")
-                }
-                Step.InBrowser -> {
-                    Note(
-                        "Your browser is downloading it. Open the download and tap Install; the first time, " +
-                            "Android asks to allow installs from the browser." +
-                            if (development) " Then open your app: it connects to this PC by itself." else "",
-                    )
-                    TextButton(onClick = { installer.openInBrowser() }, modifier = Modifier.fillMaxWidth()) { Text("Download again") }
                 }
                 is Step.Installed -> {
                     // The build knows this PC: it connects on its own, and kodok start keeps serving both.

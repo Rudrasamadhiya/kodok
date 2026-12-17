@@ -26,7 +26,7 @@ to us or to anyone else.
 - **The camera.** Used only to scan the QR code `kodok start` prints, and only while the scanner is
   open. Images are read on the phone and never stored or sent.
 - **Installing builds.** When you ask for a development or preview build, Kodok downloads it from your
-  computer and hands it to Android's installer (or, in the Google Play version, to your browser). Sharing
+  computer and hands it to Android's installer. Sharing
   a preview build uses Android's share sheet, to the app you choose.
 
 The app you are developing runs inside Kodok and may use the network, the camera or other
