@@ -39,6 +39,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     maxHeapSize = "1200m" // the Kotlin compiler runs in it
+    // EngineTest says in the message which cases failed, and how.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     val reload = layout.projectDirectory.dir("src/test/reload")
     val runtimeManifest = project(":shell").layout.buildDirectory.file("kodok/debug/runtime/runtime.json")
     val moreCases = providers.gradleProperty("kodok.reloadCases")
