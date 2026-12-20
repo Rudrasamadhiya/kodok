@@ -43,20 +43,41 @@ class AppSavedState private constructor(private var saved: Map<String, List<Any?
      */
     fun carryOver(loader: ClassLoader): AppSavedState {
         save()
-        return AppSavedState(saved.mapNotNull { (key, values) -> copy(values, loader)?.let { key to it } }.toMap())
+        return AppSavedState(copyRegistry(saved, loader))
     }
 
-    private fun copy(values: List<Any?>, loader: ClassLoader): List<Any?>? {
+    /**
+     * Value by value, so that one the new code can't read takes no other with it. Compose hands a function's values
+     * out in order: null holds the place of one that is left out, and its `rememberSaveable` starts it afresh.
+     */
+    private fun copyRegistry(registry: Map<String, List<Any?>>, loader: ClassLoader): Map<String, List<Any?>> =
+        registry.mapValues { (_, values) -> values.mapTo(ArrayList()) { value -> runCatching { copy(value, loader) }.getOrNull() } }
+
+    private fun copy(value: Any?, loader: ClassLoader): Any? {
+        val screens = value.asScreens() ?: return copyOne(value, loader)
+        return HashMap(screens.entries.associate { (screen, state) -> copyOne(screen, loader) to copyRegistry(state, loader) })
+    }
+
+    /**
+     * What a SaveableStateHolder keeps, as Navigation and pagers do: each screen's own registry, by the screen's key.
+     * Null for any other value.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun Any?.asScreens(): Map<Any, Map<String, List<Any?>>>? = (this as? Map<*, *>)?.takeIf { screens ->
+        screens.isNotEmpty() && screens.values.all { state -> state is Map<*, *> && state.all { (key, values) -> key is String && values is List<*> } }
+    } as Map<Any, Map<String, List<Any?>>>?
+
+    private fun copyOne(value: Any?, loader: ClassLoader): Any? {
         val parcel = Parcel.obtain()
-        return try {
-            parcel.writeList(values)
+        try {
+            parcel.writeValue(value)
+            val end = parcel.dataPosition()
+            // Something to read after it: a class that now reads more than it wrote runs into this, not into nothing.
+            parcel.writeLong(0)
             parcel.setDataPosition(0)
-            ArrayList<Any?>().also {
-                @Suppress("DEPRECATION") // The typed replacement needs Android 13.
-                parcel.readList(it, loader)
-            }
-        } catch (_: RuntimeException) {
-            null
+            val copy = parcel.readValue(loader)
+            check(parcel.dataPosition() == end) { "The value's class has changed" }
+            return copy
         } finally {
             parcel.recycle()
         }

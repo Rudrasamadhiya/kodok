@@ -15,8 +15,12 @@ This is the Kodok app. A [development build](/kodok/build/development/) restarts
 files and DataStore are kept. Keeping `rememberSaveable` state on a save needs a Kodok version newer than 1.1.0.
 
 - `rememberSaveable` state includes what Compose and Navigation keep with it: scroll positions and the open screen.
-- If the changed code can't use the old state (you changed a saved value's type, for example), that part starts fresh.
-  If your app crashes within seconds of taking it over, Kodok starts it once more with fresh state.
+- A value the changed code can't read (you added a field to its class, for example) starts fresh; the others are kept.
+  If your app crashes within seconds of taking over old state, Kodok starts it once more with fresh state. If it crashes
+  later than that, press **Reload**.
+- Compose finds state by its place in the code. Moving a field into another layout or an `if` resets it, and a new field
+  put where another was can start with that one's value. **Reload** clears both.
+- State inside a dialog resets on a save. Whether the dialog is open is kept.
 - `viewModel()` works, and `by viewModels()` in your activity is turned into `viewModel()`.
 - `SavedStateHandle` is not offered yet.
 - Each project's files and DataStore live in Kodok's storage on the phone, kept between sessions.
