@@ -76,8 +76,7 @@ class BuildPipeline(
     private val incremental = IncrementalPlan(project.workDir.resolve("incremental.json"))
     private val libraries = LibraryDexer(runtime, dexer, project.workDir.resolve("libraries"))
 
-    /** The app's DEX from the last build, kept across restarts: reused while no code changed. */
-    private val storedCode = StoredDex(project.workDir.resolve("dex"))
+    private val appDexer = AppDexer(dexer, project.workDir.resolve("dex"))
 
     fun build(): BuildOutcome {
         val start = TimeSource.Monotonic.markNow()
@@ -132,14 +131,10 @@ class BuildPipeline(
 
         val dexStart = TimeSource.Monotonic.markNow()
         val minSdk = dev?.minSdk ?: runtime.minSdk
-        // The R classes are dexed too, so their contents are part of what the stored DEX was made from.
-        val dexInputs = sha256Hex("$setup|$minSdk|${rClasses.joinToString { contentHash(it) }}".toByteArray())
-        val code = (storedCode.read(dexInputs).takeIf { plan == IncrementalPlan.Plan.UpToDate && !compileJava } ?: run {
-            when (val dexed = dexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk)) {
-                is Dexer.Result.Failure -> return fail(dexed.errors)
-                is Dexer.Result.Success -> dexed.files.also { storedCode.write(it, dexInputs) }
-            }
-        }).map { Part(PartKind.Dex, it) }
+        val code = when (val dexed = appDexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk, "$setup|$minSdk")) {
+            is Dexer.Result.Failure -> return fail(dexed.errors)
+            is Dexer.Result.Success -> dexed.files.map { Part(PartKind.Dex, it) }
+        }
         val libraryParts = when (val result = libraries.parts(project.libraries.runtimeJars, project.libraries::replaces)) {
             is LibraryDexer.Result.Failure -> return fail(result.errors.map { it.copy(message = "Library: ${it.message}") })
             is LibraryDexer.Result.Success -> result.parts

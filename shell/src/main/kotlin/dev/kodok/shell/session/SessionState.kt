@@ -2,9 +2,11 @@ package dev.kodok.shell.session
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import dev.kodok.api.KodokEntry
 import dev.kodok.protocol.Diagnostic
 import dev.kodok.shell.bundle.AppResources
+import dev.kodok.shell.bundle.AppSavedState
 import dev.kodok.shell.bundle.AppViewModels
 import dev.kodok.client.ServerAddress
 
@@ -31,8 +33,8 @@ sealed interface Link {
 }
 
 /**
- * One loaded instance of the app. Reloading the same build makes a new instance, so its
- * screens and ViewModels start over just as they do after a code change.
+ * One loaded instance of the app. A code change makes a new one, which starts from the [savedState] of the
+ * one before; Reload makes a new one that starts over. ViewModels are always new.
  */
 class RunningApp(
     val bundleId: String,
@@ -40,7 +42,24 @@ class RunningApp(
     /** Null when the app has no resources. */
     val resources: AppResources?,
     val viewModels: AppViewModels,
+    val savedState: AppSavedState,
 ) {
+    /** Whether this instance started from another's state, which its changed code may not expect. */
+    val restored: Boolean = !savedState.isEmpty
+
+    private val loadedAt = SystemClock.elapsedRealtime()
+
+    /** Whether it has only just started. */
+    val justStarted: Boolean get() = SystemClock.elapsedRealtime() - loadedAt < START_MILLIS
+
+    /**
+     * The same for every instance. Compose names saved state after where it is on the screen, which counts in the
+     * hash of the `key(app)` around it: with a hash of its own, no build would find the state of another.
+     */
+    override fun hashCode(): Int = 0
+
+    override fun equals(other: Any?): Boolean = this === other
+
     /** The app's own Application, once [startApplication] ran; null when the app has none. */
     var application: Application? = null
         private set
@@ -69,6 +88,10 @@ class RunningApp(
     fun retire() {
         viewModels.clear()
         resources?.retire()
+    }
+
+    private companion object {
+        const val START_MILLIS = 4_000L
     }
 }
 
