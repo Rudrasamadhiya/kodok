@@ -16,6 +16,7 @@ class MessagesTest {
                 parts = listOf(BundlePart(PartKind.Dex, "ab12", 2048), BundlePart(PartKind.Resources, "cd34", 9000)),
                 buildMillis = 900,
             ),
+            ServerMessage.Patch(id = "b2", onto = "b1", entry = "dev.kodok.reload.Edit1", parts = listOf(BundlePart(PartKind.Dex, "ef56", 512))),
             ServerMessage.BuildFailed(listOf(Diagnostic("Unresolved reference 'x'", "src/App.kt", 3, 9))),
         )
         for (message in messages) {
@@ -28,9 +29,18 @@ class MessagesTest {
     fun helloIsTaggedForOtherImplementations() {
         val text = ProtocolJson.encodeToString(
             ClientMessage.serializer(),
-            ClientMessage.Hello(PROTOCOL_VERSION, runtimeId = "r1", device = "Pixel"),
+            ClientMessage.Hello(PROTOCOL_VERSION, runtimeId = "r1", device = "Pixel", takesPatches = true, running = "b1"),
         )
-        assertEquals("""{"type":"hello","protocolVersion":$PROTOCOL_VERSION,"runtimeId":"r1","device":"Pixel"}""", text)
+        assertEquals("""{"type":"hello","protocolVersion":$PROTOCOL_VERSION,"runtimeId":"r1","device":"Pixel","takesPatches":true,"running":"b1"}""", text)
+    }
+
+    @Test
+    fun aKodokAppFromBeforePatchesGetsNone() {
+        val text = """{"type":"hello","protocolVersion":$PROTOCOL_VERSION,"runtimeId":"r1","device":"Pixel"}"""
+        assertEquals(
+            ClientMessage.Hello(PROTOCOL_VERSION, runtimeId = "r1", device = "Pixel", takesPatches = false, running = null),
+            ProtocolJson.decodeFromString(ClientMessage.serializer(), text),
+        )
     }
 
     @Test
