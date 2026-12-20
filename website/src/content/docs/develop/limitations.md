@@ -17,5 +17,7 @@ a [development build](/kodok/build/development/):
   screen written in Kotlin with Compose. Java files anywhere else in the app are compiled with `javac`; see [Java apps](/kodok/develop/java/).
 - **Build file changes**: restart `kodok start`.
 
+Kotlin Multiplatform projects have a few of their own; see [Kotlin Multiplatform apps](/kodok/develop/multiplatform/).
+
 Everything else (UI, navigation, ViewModels, networking, images, camera, media, local storage) works in
 the Kodok app.

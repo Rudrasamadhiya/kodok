@@ -13,13 +13,16 @@ def profile = gradle.startParameter.projectProperties['kodok.profile']
 def devClientRepo = profile == 'development' ? new File(gradle.startParameter.projectProperties['kodok.devClientDir']) : null
 
 if (devClientRepo != null) {
-    // Projects list their repositories in settings or in their build files; the folder goes in both places.
+    // Projects list their repositories in settings or in their build files; the folder goes where theirs are.
+    // A module with any repository of its own ignores the ones in settings, so one without gets none here.
     settingsEvaluated { settings ->
         settings.dependencyResolutionManagement.repositories.maven { url = devClientRepo.toURI() }
     }
     allprojects { project ->
         if (!project.gradle.settings.dependencyResolutionManagement.repositoriesMode.get().toString().contains('FAIL')) {
-            project.repositories.maven { url = devClientRepo.toURI() }
+            project.afterEvaluate {
+                if (!project.repositories.isEmpty()) project.repositories.maven { url = devClientRepo.toURI() }
+            }
         }
     }
 }

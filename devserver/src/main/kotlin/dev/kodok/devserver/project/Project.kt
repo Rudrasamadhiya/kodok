@@ -108,6 +108,8 @@ class Project(
     val kotlinVersion: String? = null,
     /** The app's application id, which its development build is installed as; null for kodok.json projects. */
     val applicationId: String? = null,
+    /** Kotlin Multiplatform folders among [sourceRoots] shared with other platforms, each layer building on those before it. */
+    private val commonLayers: List<List<Path>> = emptyList(),
 ) {
     /**
      * Where the dev server keeps generated code and build output, inside the project. Code for the
@@ -116,6 +118,18 @@ class Project(
     val workDir: Path = kodokFolder(root).let { if (devClient != null) it.resolve("dev-client").createDirectories() else it }
 
     fun kotlinSources(): List<Path> = sources("kt")
+
+    /**
+     * [files] in the layers the Kotlin compiler needs them in when some are multiplatform: shared code first,
+     * Android code last. Empty when the project has no multiplatform code.
+     */
+    fun layers(files: List<Path>): List<List<Path>> {
+        if (commonLayers.isEmpty()) return emptyList()
+        val byLayer = files.groupBy { file ->
+            commonLayers.indexOfFirst { roots -> roots.any(file::startsWith) }.let { if (it < 0) commonLayers.size else it }
+        }
+        return byLayer.toSortedMap().values.toList()
+    }
 
     /**
      * The app's Java files. Left out: R.java, since Kodok makes the R classes from the resources, and each

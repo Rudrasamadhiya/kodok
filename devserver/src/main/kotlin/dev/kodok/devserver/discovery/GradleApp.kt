@@ -31,6 +31,12 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                         "like: kodok start ${apps.first().projectDir}",
                 )
 
+        /** The modules compile together, so layer by layer: one module's commonMain may use another's. */
+        internal fun mergeLayers(modules: List<List<List<String>>>): List<List<Path>> =
+            (0 until (modules.maxOfOrNull { it.size } ?: 0)).map { layer ->
+                modules.flatMap { it.getOrNull(layer).orEmpty() }.distinct().map(::Path)
+            }
+
         /** With [devClient], the code is compiled for a development build of the app instead of the Kodok app. */
         fun of(root: Path, folder: Path, allModules: List<ModuleModel>, runtime: RuntimeManifest, devClient: Boolean = false, needsLauncher: Boolean = !devClient): GradleApp {
             val app = chooseApp(allModules.filter { it.isApplication }, folder)
@@ -54,6 +60,7 @@ class GradleApp(val project: Project, val libraries: LibraryPlan, val launcher: 
                 // Not called in a development build, which starts the app's own activities.
                 entry = EntryFunction(launcher?.packageName ?: app.namespace, LauncherEntry.FUNCTION_NAME, launcher?.applicationFunction),
                 sourceRoots = sourceRoots,
+                commonLayers = mergeLayers(modules.map { it.commonSources }),
                 // A development build carries the app's resources and libraries itself.
                 resources = resourceRoots.takeIf { it.isNotEmpty() && !devClient }
                     ?.let { ProjectResources(it, app.namespace, resourcePackages, assetRoots) },

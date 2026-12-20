@@ -38,6 +38,11 @@ class KotlinCompiler {
         val extraArguments: List<String> = emptyList(),
         /** The Kotlin version the code is written for, `2.1.10`: its language rules apply. */
         val kotlinVersion: String? = null,
+        /**
+         * For Kotlin Multiplatform code, the Kotlin sources in layers: an `expect` declaration is in an
+         * earlier layer than its `actual`. Empty for any other code.
+         */
+        val layers: List<List<Path>> = emptyList(),
     )
 
     init {
@@ -86,6 +91,13 @@ class KotlinCompiler {
             pluginClasspaths = options.plugins.map { it.toString() }.toTypedArray()
             if (options.friendPaths.isNotEmpty()) friendPaths = options.friendPaths.map { it.toString() }.toTypedArray()
             if (options.optIn.isNotEmpty()) optIn = (optIn.orEmpty().toList() + options.optIn).toTypedArray()
+            if (options.layers.isNotEmpty()) {
+                val names = options.layers.indices.map { "layer$it" }
+                multiPlatform = true
+                fragments = names.toTypedArray()
+                fragmentSources = options.layers.flatMapIndexed { i, files -> files.map { "${names[i]}:$it" } }.toTypedArray()
+                fragmentRefines = names.zipWithNext { earlier, later -> "$later:$earlier" }.toTypedArray()
+            }
             // Kotlin turns warnings into errors from one version to the next: code compiles by the rules of
             // the version it was written for, as long as this compiler still has them.
             if (languageVersion == null) languageVersion = options.kotlinVersion?.let(::supportedLanguage)
