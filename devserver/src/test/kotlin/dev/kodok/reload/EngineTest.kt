@@ -138,7 +138,7 @@ class EngineTest {
         val host: Path = compile(reload.resolve("host"), Files.createTempDirectory("kodok-reload-host"), libraries)
         val library = Library(listOf(host) + libraries)
         /** What every case shares. Android's own classes come last: all they do is throw. */
-        val shared = URLClassLoader((listOf(host) + libraries + runtime.androidJar).map { it.toUri().toURL() }.toTypedArray(), ClassLoader.getPlatformClassLoader())
+        val shared = URLClassLoader((listOf(host) + libraries + listOf(runtime.androidJar)).map { it.toUri().toURL() }.toTypedArray(), ClassLoader.getPlatformClassLoader())
 
         fun compile(sources: Path, out: Path, classpath: List<Path>): Path {
             System.setProperty("kotlin.environment.keepalive", "true")
