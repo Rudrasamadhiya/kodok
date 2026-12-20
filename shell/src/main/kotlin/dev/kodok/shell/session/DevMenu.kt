@@ -80,8 +80,8 @@ fun DevMenu(
 
             SectionTitle("Tools")
             Group {
-                Line(ShellIcons.Install, "Install as a development build") { onBuild(PhoneBuild.Development) }
-                Line(ShellIcons.Share, "Preview build: install or share as an APK") { onBuild(PhoneBuild.Preview) }
+                Line(ShellIcons.Install, "Install as a development build", onClick = { onBuild(PhoneBuild.Development) })
+                Line(ShellIcons.Share, "Preview build: install or share as an APK", onClick = { onBuild(PhoneBuild.Preview) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Line(ShellIcons.Shake, "Shake for this menu") {
                     Switch(checked = settings.shakeForMenu, onCheckedChange = { on -> onSettings { it.copy(shakeForMenu = on) } })

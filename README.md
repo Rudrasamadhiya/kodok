@@ -114,8 +114,8 @@ gradlew :devserver:installDist       # the CLI, in devserver/build/install/kodok
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-09-nightly.svg"><img src="brand/readme/light/kodok-09-nightly.svg" width="34" align="absmiddle" alt=""></picture> Roadmap
 
-Next: per-class DEX, rereading the project when a build file changes, state kept across reloads
-and logs streamed to the computer.
+Next: ViewModels kept across saves, rereading the project when a build file changes, and logs
+streamed to the computer.
 
 ## Contributing
 

@@ -25,6 +25,6 @@ Kodok follows Expo's model, for native Kotlin, Java and Compose instead of JavaS
 
 - **Builds run on your computer**, with your Gradle. There is no build cloud.
 - **No account.** Projects and settings stay on the phone.
-- **Updates restart the composition.** Expo's Fast Refresh keeps component state; Kodok resets
-  `remember` state on each save for now.
+- **Updates restart the composition.** Expo's Fast Refresh keeps component state; Kodok keeps
+  `rememberSaveable` state (newer than 1.1.0), and resets `remember` state and ViewModels on each save.
 - **Android only.** Kodok runs Android apps.

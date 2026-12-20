@@ -20,9 +20,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -38,7 +40,7 @@ import dev.kodok.shell.ui.ShellTheme
  */
 @Composable
 fun AppHost(app: RunningApp, onDevelopmentBuild: () -> Unit) {
-    // Keyed by the instance: a new build, or a reload of the same one, starts with fresh state.
+    // Keyed by the instance: a new build, or a reload of the same one, composes from nothing but its saved state.
     key(app) {
         val context = LocalContext.current
         val shell = requireNotNull(LocalActivity.current).application
@@ -63,8 +65,19 @@ fun AppHost(app: RunningApp, onDevelopmentBuild: () -> Unit) {
 
 @Composable
 private fun AppContent(app: RunningApp, context: Context, resources: AppResources?) {
+    val savedState = remember { app.savedState.newRegistry() }
+    // Android saves the activity's state before it makes a new one, as for a rotation: the app's is kept along with it.
+    val activityState = LocalSaveableStateRegistry.current
+    DisposableEffect(activityState) {
+        val entry = activityState?.registerProvider("kodok:app") {
+            app.savedState.save()
+            null // Kept in [app], not in the activity: its classes are gone once Android ends the process.
+        }
+        onDispose { entry?.unregister() }
+    }
     val locals = buildList {
         add(LocalViewModelStoreOwner provides app.viewModels)
+        add(LocalSaveableStateRegistry provides savedState)
         if (resources is AppResources.Combined) {
             // Compose read the activity's Resources before this build arrived; hand it the combined ones.
             val combined = remember(context, resources) { CombinedResourcesContext(context, resources.resources) }

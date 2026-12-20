@@ -16,6 +16,7 @@ import dev.kodok.shell.KodokApplication
 import dev.kodok.shell.agent.AppAgent
 import dev.kodok.shell.bundle.AppLoader
 import dev.kodok.shell.bundle.AppResources
+import dev.kodok.shell.bundle.AppSavedState
 import dev.kodok.shell.bundle.AppViewModels
 import dev.kodok.shell.home.LauncherIcons
 import kotlinx.coroutines.CancellationException
@@ -86,6 +87,16 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
      */
     private fun appCrashed(error: Throwable): Boolean {
         val crashed = _session.value.app ?: return false
+        // The state carried over from the last build may be what the changed code fails on: once more, without it.
+        if (crashed.restored && crashed.justStarted) {
+            _session.update { it.copy(app = null) }
+            mainThread.post {
+                crashed.retire()
+                shownIn?.recreate()
+                reload()
+            }
+            return true
+        }
         val stackTrace = error.stackTraceToString()
         // The exception at the bottom of the chain says what went wrong; the ones above only wrap it.
         val root = generateSequence(error) { it.cause }.last()
@@ -168,7 +179,7 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
             return _session.update { it.copy(building = false, problem = null) }
         }
         val loaded = try {
-            load(bundle)
+            load(bundle) { code -> if (fresh) null else _session.value.app?.savedState?.carryOver(code) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -178,13 +189,17 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
         previous?.retire()
     }
 
-    private suspend fun load(bundle: ServerMessage.BundleReady): RunningApp {
+    /** [state]: what the new instance starts from, given its class loader; null for a fresh start. */
+    private suspend fun load(bundle: ServerMessage.BundleReady, state: (ClassLoader) -> AppSavedState?): RunningApp {
         val server = _session.value.server
         val files = bundle.parts.map { it.kind to app.parts.get(server, it) }
         fun of(kind: PartKind) = files.filter { it.first == kind }.map { it.second }
         val code = of(PartKind.Dex).ifEmpty { error("The bundle has no code") }
         val resources = of(PartKind.Resources).singleOrNull()?.let { table -> AppResources.open(app, table) }
-        return RunningApp(bundle.id, AppLoader.load(code, of(PartKind.Library), bundle.ownPackages), resources, AppViewModels(app))
+        val entry = AppLoader.load(code, of(PartKind.Library), bundle.ownPackages)
+        // Last, with nothing left to wait for: what was typed while the build loaded is kept too.
+        val savedState = state(entry.javaClass.classLoader!!) ?: AppSavedState()
+        return RunningApp(bundle.id, entry, resources, AppViewModels(app), savedState)
     }
 }
 

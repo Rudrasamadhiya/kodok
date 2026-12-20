@@ -52,7 +52,7 @@ class PartRepository(private val directory: File, private val client: OkHttpClie
     }
 
     private companion object {
-        // Enough for a few projects' code, resources and library parts.
-        const val KEEP = 40
+        // Enough for a few projects: each has up to 16 parts of code (more when large), its resources and its libraries.
+        const val KEEP = 150
     }
 }
