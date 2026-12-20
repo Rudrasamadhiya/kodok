@@ -27,6 +27,11 @@ data class ModuleModel(
     val buildDir: String,
     /** Kotlin and Java source folders, generated ones included. */
     val sources: List<String>,
+    /**
+     * The folders among [sources] a Kotlin Multiplatform module shares with other platforms (commonMain), in
+     * layers: each one builds on those before it. Empty for any other module.
+     */
+    val commonSources: List<List<String>> = emptyList(),
     /** Resource folders in layers, lowest priority first. */
     val resources: List<List<String>>,
     /** Asset folders, lowest priority first. */
@@ -60,10 +65,10 @@ data class ModuleModel(
     }
 }
 
-/** An external library, as Gradle resolved it for the app. */
+/** An external library, or a module of the project that comes as a jar, as Gradle resolved it for the app. */
 @Serializable
 data class LibraryModel(
-    /** `group:name:version`. */
+    /** `group:name:version`, or `project :path` for a module. */
     val id: String,
     /** Class jars the app runs with. */
     val jars: List<String>,
@@ -78,6 +83,14 @@ data class LibraryModel(
     val nativeCode: Boolean = false,
 ) {
     /** `group:name`: the library regardless of version. */
-    val key: String get() = id.substringBeforeLast(':')
-    val version: String get() = id.substringAfterLast(':')
+    val key: String get() = if (isModule) id else id.substringBeforeLast(':')
+    val version: String get() = if (isModule) "" else id.substringAfterLast(':')
+
+    /** A module of the app's own build: never one the Kodok app carries, whatever its name. */
+    val isModule: Boolean get() = isModule(id)
+
+    companion object {
+        /** Gradle names a module `project :shared`, and since 9.6 `project ':shared'`. */
+        fun isModule(id: String): Boolean = id.startsWith("project ")
+    }
 }

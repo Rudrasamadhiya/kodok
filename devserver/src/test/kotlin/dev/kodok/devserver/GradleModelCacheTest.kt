@@ -43,6 +43,16 @@ class GradleModelCacheTest {
     }
 
     @Test
+    fun aNewerKodokAsksGradleAgain() {
+        val script = project.resolve("init.gradle.kts")
+        script.writeText("// before")
+        cache().write(modules)
+        assertEquals(modules, cache().read())
+        script.writeText("// after")
+        assertNull(cache().read())
+    }
+
+    @Test
     fun ignoresBuildScriptsUnderBuildOutputs() {
         val script = project.resolve("app/build/generated/build.gradle.kts")
         script.parent.createDirectories()

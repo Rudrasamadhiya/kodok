@@ -9,11 +9,36 @@ import groovy.json.JsonOutput
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Usage
 import org.gradle.api.file.FileCollection
 
 allprojects { project ->
     project.plugins.withId('com.android.application') { addKodokModel(project, 'application') }
     project.plugins.withId('com.android.library') { addKodokModel(project, 'library') }
+    // A Kotlin Multiplatform module's Android side (newer Android Gradle plugins have a plugin of its own for it).
+    project.plugins.withId('com.android.kotlin.multiplatform.library') { addKodokModel(project, 'library') }
+}
+
+/**
+ * What a Kotlin Multiplatform module compiles for Android: its Kotlin compilation, named after [variant] with
+ * com.android.library or application, and main with the multiplatform plugin. Null for any other module.
+ */
+def androidCompilation(Project project, String variant) {
+    if (!project.plugins.hasPlugin('org.jetbrains.kotlin.multiplatform')) return null
+    def target = project.extensions.getByName('kotlin').targets.find { it.platformType.name == 'androidJvm' }
+    if (target == null) return null
+    target.compilations.findByName(variant) ?: target.compilations.findByName('main')
+}
+
+/**
+ * The source sets [compilation] shares with other platforms, in layers: commonMain first, then the ones that
+ * build on it. `expect` declarations are in these; their `actual` ones in a later layer or the Android code.
+ */
+def commonLayers(compilation) {
+    def depth
+    depth = { set -> set.dependsOn.isEmpty() ? 0 : 1 + set.dependsOn.collect { depth(it) }.max() }
+    def shared = compilation.allKotlinSourceSets.findAll { !compilation.kotlinSourceSets.contains(it) }
+    shared.groupBy { depth(it) }.sort().values().collect { sets -> sets.collectMany { it.kotlin.srcDirs } }
 }
 
 /** Gradle plugins that rewrite or add to the app's code at build time, which Kodok cannot repeat. */
@@ -54,8 +79,11 @@ void addKodokModel(Project project, String kind) {
     // -Pkodok.variant=standardDebug picks a flavour; otherwise the first debug variant is used.
     def wanted = project.findProperty('kodok.variant')
     boolean chosen = false
-    components.onVariants(components.selector().withBuildType('debug')) { variant ->
-        if (chosen || (wanted != null && variant.name != wanted)) return
+    // A multiplatform module has one variant and no build types.
+    def multiplatformLibrary = project.plugins.hasPlugin('com.android.kotlin.multiplatform.library')
+    def selector = multiplatformLibrary ? components.selector().all() : components.selector().withBuildType('debug')
+    components.onVariants(selector) { variant ->
+        if (chosen || (wanted != null && !multiplatformLibrary && variant.name != wanted)) return
         chosen = true
 
         // Every Kotlin and Java folder, generated ones included: as task inputs they make Gradle run the generators.
@@ -67,8 +95,8 @@ void addKodokModel(Project project, String kind) {
         def manifest = kind == 'application' ? variant.artifacts.get(
             Class.forName('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST', true, variant.class.classLoader)
                 .getField('INSTANCE').get(null)) : null
-        def runtimeClasspath = project.configurations.getByName("${variant.name}RuntimeClasspath")
-        def compileClasspath = project.configurations.getByName("${variant.name}CompileClasspath")
+        def runtimeClasspath = kind == 'application' ? project.configurations.getByName("${variant.name}RuntimeClasspath") : null
+        def compileClasspath = kind == 'application' ? project.configurations.getByName("${variant.name}CompileClasspath") : null
 
         def output = project.layout.buildDirectory.file('kodok/model.json')
         // For a development build (kodok start --dev-client) code compiles against the app's own R class.
@@ -84,6 +112,11 @@ void addKodokModel(Project project, String kind) {
                 def compile = project.tasks.findByName("compile${variantTitle}${language}")
                 compile == null ? [] : compile.hasProperty('sources') ? compile.sources : compile.hasProperty('source') ? compile.source : []
             })
+            def multiplatform = androidCompilation(project, variant.name)
+            if (multiplatform != null) {
+                compiled.from(multiplatform.compileTaskProvider.map { it.sources })
+                multiplatform.allKotlinSourceSets.each { task.inputs.files(it.kotlin) }
+            }
             task.inputs.files(compiled)
             // Java annotation processors (Room, Dagger, EventBus with annotationProcessor) run inside the Java
             // compile itself, not as a task of their own: that compile runs first, and their output is listed.
@@ -108,6 +141,9 @@ void addKodokModel(Project project, String kind) {
             }
             task.outputs.upToDateWhen { false }
             task.doLast {
+                def isFolder = { File folder -> folder.isDirectory() }
+                def common = multiplatform == null ? [] : commonLayers(multiplatform).collect { it.findAll(isFolder)*.absolutePath }.findAll { !it.isEmpty() }
+                def android = multiplatform == null ? [] : multiplatform.kotlinSourceSets.collectMany { it.kotlin.srcDirs }.findAll(isFolder)*.absolutePath
                 def model = [
                     path            : project.path,
                     kind            : kind,
@@ -119,9 +155,10 @@ void addKodokModel(Project project, String kind) {
                     applicationId   : kind == 'application' ? variant.applicationId.get() : null,
                     projectDir      : project.projectDir.absolutePath,
                     buildDir        : project.layout.buildDirectory.get().asFile.absolutePath,
-                    sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath +
+                    sources         : (sources.files.findAll { it.isDirectory() }*.absolutePath + common.flatten() + android +
                         generatedRoots(compiled, project.layout.buildDirectory.get().asFile) +
                         [processed?.getOrNull()?.asFile].findAll { it?.isDirectory() }*.absolutePath).unique().sort(),
+                    commonSources   : common,
                     // Lowest priority first, the order aapt2 overlays them in.
                     resources       : resources == null ? [] :
                         resources.get().reverse().collect { layer -> layer.collect { it.asFile.absolutePath }.findAll { new File(it).isDirectory() } }.findAll { !it.isEmpty() },
@@ -168,20 +205,27 @@ def generatedRoots(FileCollection compiled, File buildDir) {
  * ship it: class jars to run and to compile against, Android resources and assets, manifest, native code.
  */
 def libraries(Project project, runtimeClasspath, compileClasspath, boolean devClient) {
-    def byType = { configuration, String type ->
+    def byType = { configuration, String type, boolean toCompile = false ->
         def found = [:].withDefault { [] }
         configuration.incoming.artifactView {
-            attributes { it.attribute(Attribute.of('artifactType', String), type) }
+            if (toCompile) withVariantReselection()
+            attributes {
+                it.attribute(Attribute.of('artifactType', String), type)
+                if (toCompile) it.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage, Usage.JAVA_API))
+            }
             lenient(true)
         }.artifacts.each { artifact ->
             def id = artifact.id.componentIdentifier
             if (id instanceof ModuleComponentIdentifier) found["${id.group}:${id.module}:${id.version}"] << artifact.file.absolutePath
-            else if (isJarModule(project, id, devClient)) found[id.displayName] << artifact.file.absolutePath
+            else if (isJarModule(project, id, devClient)) found["project ${id.projectPath}".toString()] << artifact.file.absolutePath
         }
         found
     }
     def runtimeJars = byType(runtimeClasspath, 'android-classes-jar')
     def compileJars = byType(compileClasspath, 'android-classes-jar')
+    // Libraries only another module compiles against. Their run-time jars won't do: those lack Kotlin's index
+    // of top-level functions. Gradle finds the jars to compile with, in the versions the app runs.
+    def moduleJars = byType(runtimeClasspath, 'android-classes-jar', true)
     def res = byType(runtimeClasspath, 'android-res')
     def assets = byType(runtimeClasspath, 'android-assets')
     def manifests = byType(runtimeClasspath, 'android-manifest')
@@ -190,7 +234,7 @@ def libraries(Project project, runtimeClasspath, compileClasspath, boolean devCl
         [
             id         : id,
             jars       : runtimeJars[id],
-            compileJars: compileJars[id],
+            compileJars: compileJars[id] ?: moduleJars[id],
             resources  : res[id].findAll { new File(it).isDirectory() && new File(it).list()?.length > 0 },
             assets     : assets[id].findAll { new File(it).isDirectory() && new File(it).list()?.length > 0 },
             manifest   : manifests[id].find(),
@@ -208,7 +252,8 @@ boolean isJarModule(Project project, id, boolean devClient) {
     def module = project.rootProject.findProject(id.projectPath)
     if (module == null) return false
     if (devClient && isDevClientModule(module)) return true
-    !module.plugins.hasPlugin('com.android.library') && !module.plugins.hasPlugin('com.android.application')
+    !module.plugins.hasPlugin('com.android.library') && !module.plugins.hasPlugin('com.android.application') &&
+        !module.plugins.hasPlugin('com.android.kotlin.multiplatform.library')
 }
 
 /** Kodok's own dev client code, when the project is Kodok itself. */

@@ -43,7 +43,9 @@ internal class GradleModelCache(private val root: Path, private val initScript: 
     /** A hash of every file that decides what Gradle reports, and of how it was asked. */
     private fun key(): String {
         val parts = buildFiles().joinToString("") { "${root.relativize(it)}:${sha256Hex(it.readBytes())};" }
-        return sha256Hex("$initScript|$devClient|$parts".toByteArray())
+        // The script's text too: a newer Kodok may ask Gradle for more than the one that wrote the answer.
+        val script = if (initScript.exists()) sha256Hex(initScript.readBytes()) else ""
+        return sha256Hex("$initScript|$script|$devClient|$parts".toByteArray())
     }
 
     /** Build files, without going into outputs or source sets: those can hold many thousands of files. */

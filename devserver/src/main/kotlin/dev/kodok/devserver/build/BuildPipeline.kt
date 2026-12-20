@@ -184,7 +184,7 @@ class BuildPipeline(
                 // An app written in Java alone, run as a development build: javac compiles all of it.
                 if (all.isEmpty()) return Compiled.Done(UP_TO_DATE, 0)
                 // The Java files are read, not compiled, by the Kotlin compiler: Kotlin code sees their declarations.
-                when (val result = compiler.compile(all + java, classesDir, options, project::displayPath)) {
+                when (val result = compiler.compile(all + java, classesDir, options.copy(layers = project.layers(all)), project::displayPath)) {
                     // A half-written classes folder must not be built on next time.
                     is KotlinCompiler.Result.Failure -> Compiled.Failure(result.errors).also { classesDir.deleteRecursively() }
                     is KotlinCompiler.Result.Success -> Compiled.Done("${if (all.size == 1) "the Kotlin file" else "all ${all.size} files"} (${plan.reason})", result.warnings)
@@ -195,7 +195,7 @@ class BuildPipeline(
                 // Classes of declarations removed from these files stay behind, unused, until the next full build.
                 if (partialDir.exists()) partialDir.deleteRecursively()
                 partialDir.createDirectories()
-                val partialOptions = options.copy(classpath = listOf(classesDir) + classpath, friendPaths = listOf(classesDir))
+                val partialOptions = options.copy(classpath = listOf(classesDir) + classpath, friendPaths = listOf(classesDir), layers = project.layers(plan.files))
                 when (val result = compiler.compile(plan.files + java, partialDir, partialOptions, project::displayPath)) {
                     is KotlinCompiler.Result.Failure -> Compiled.Failure(result.errors)
                     is KotlinCompiler.Result.Success -> {

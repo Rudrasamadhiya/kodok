@@ -77,7 +77,8 @@ class LibraryPlan private constructor(
         private val EMPTY_ARTIFACTS = setOf("org.jetbrains.kotlin:kotlin-stdlib-jdk7", "org.jetbrains.kotlin:kotlin-stdlib-jdk8")
 
         fun of(app: ModuleModel, runtime: RuntimeManifest): LibraryPlan {
-            val shell = runtime.components.associate { sameLibrary(it.substringBeforeLast(':')) to it.substringAfterLast(':') }
+            // Kodok's own modules are among its components; the app's modules are never those.
+            val shell = runtime.components.filterNot(LibraryModel::isModule).associate { sameLibrary(it.substringBeforeLast(':')) to it.substringAfterLast(':') }
             // A family where any version differs comes from the app as a whole: its parts only fit each other.
             val own = OWN_VERSION_FAMILIES.filter { family ->
                 app.libraries.any { library ->

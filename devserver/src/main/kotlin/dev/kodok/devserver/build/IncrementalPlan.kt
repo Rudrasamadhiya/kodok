@@ -56,8 +56,22 @@ class IncrementalPlan(private val stateFile: Path) {
             val pattern = Regex("""\b(${names.joinToString("|") { Regex.escape(it) }})\b""")
             sources.filter { (path, text) -> path !in changed && pattern.containsMatchIn(text) }
         }
-        val files = (changed.keys + users.keys).sorted()
+        val files = withCounterparts(changed.keys + users.keys, sources).sorted()
         return if (files.size * 2 > sources.size) Plan.Full("${files.size} of ${sources.size} files affected") else Plan.Partial(files)
+    }
+
+    /**
+     * [files], with the other half of every multiplatform declaration in them: the compiler takes an
+     * `expect` and its `actual` only together.
+     */
+    private fun withCounterparts(files: Set<Path>, sources: Map<Path, String>): Set<Path> {
+        val halves = sources.filterValues(EXPECT_ACTUAL::containsMatchIn).mapValues { (_, text) -> topLevelNames(text).toSet() }
+        val all = files.toMutableSet()
+        do {
+            val names = halves.filterKeys(all::contains).values.flatten().toSet()
+            val grew = all.addAll(halves.filterValues { it.any(names::contains) }.keys)
+        } while (grew)
+        return all
     }
 
     /** Records [sources] as compiled by a successful build with [setup]. */
@@ -80,6 +94,7 @@ class IncrementalPlan(private val stateFile: Path) {
     internal companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private val INLINE = Regex("""\binline\s+(fun|val)\b""")
+        private val EXPECT_ACTUAL = Regex("""^(?:\w+\s+)*(?:expect|actual)\s""", RegexOption.MULTILINE)
         private const val MODIFIERS =
             """(?:(?:public|private|internal|protected|override|open|abstract|sealed|data|enum|inline|suspend|const|lateinit|operator|infix|tailrec|external|annotation|value|inner|expect|actual)\s+)*"""
         private val DECLARATION = Regex("""^${MODIFIERS}(?:fun|class|interface|object|val|var|typealias|constructor)\b""")
