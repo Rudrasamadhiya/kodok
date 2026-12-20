@@ -19,6 +19,8 @@ dependencies {
     implementation(project(":protocol"))
     implementation(libs.kotlin.compiler.embeddable)
     implementation(libs.r8)
+    implementation(libs.asm.commons)
+    implementation(libs.asm.util)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.compression)
@@ -34,7 +36,29 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    maxHeapSize = "1200m" // the Kotlin compiler runs in it
+    // EngineTest says in the message which cases failed, and how.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    val reload = layout.projectDirectory.dir("src/test/reload")
+    val runtimeManifest = project(":shell").layout.buildDirectory.file("kodok/debug/runtime/runtime.json")
+    val moreCases = providers.gradleProperty("kodok.reloadCases")
+    val root = rootDir
+    dependsOn(":shell:kodokDebugRuntime")
+    inputs.dir(reload)
+    inputs.files(compilerPlugins)
+    inputs.file(runtimeManifest)
+    inputs.property("reloadCases", moreCases.orElse(""))
+    jvmArgumentProviders += CommandLineArgumentProvider {
+        listOf(
+            "-Dkodok.test.root=$root",
+            "-Dkodok.test.reload=${reload.asFile}",
+            "-Dkodok.test.runtime=${runtimeManifest.get().asFile}",
+            "-Dkodok.test.composePlugin=${compilerPlugins.files.single { "compose" in it.name }}",
+        ) + listOfNotNull(moreCases.orNull?.let { "-Dkodok.test.reloadCases=$it" })
+    }
+}
 
 // kodok --version reads this.
 tasks.jar { manifest { attributes("Implementation-Version" to libs.versions.kodok.get()) } }

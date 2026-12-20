@@ -36,7 +36,8 @@ sealed interface ConnectionEvent {
 class DevServerConnection(
     private val client: OkHttpClient,
     private val address: ServerAddress,
-    private val hello: ClientMessage.Hello,
+    /** Asked for each time it connects: it says what runs on the phone by then. */
+    private val hello: () -> ClientMessage.Hello,
 ) {
     fun events(): Flow<ConnectionEvent> = flow {
         var failures = 0
@@ -55,7 +56,7 @@ class DevServerConnection(
         val request = Request.Builder().url(address.socketUrl).build()
         val socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.sendMessage(hello)
+                webSocket.sendMessage(hello())
                 trySend(ConnectionEvent.Opened { webSocket.sendMessage(it) })
             }
 

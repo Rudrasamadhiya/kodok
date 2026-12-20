@@ -1,0 +1,660 @@
+## method body
+=== 1 expect 7
+class Vm { var count = 7; fun add() { count += 1 } }
+class Case { val vm = Vm(); fun run(): Any { return vm.count } }
+=== 2 expect 12
+class Vm { var count = 7; fun add() { count += 5 } }
+class Case { val vm = Vm(); fun run(): Any { vm.add(); return vm.count } }
+=== 3 expect 22
+class Vm { var count = 7; fun add() { count += 10 } }
+class Case { val vm = Vm(); fun run(): Any { vm.add(); return vm.count } }
+
+## caller unchanged, callee edited
+=== 1 expect a1
+class Vm { var n = 1; private fun text() = "a" + n; fun show() = text() }
+class Screen(val vm: Vm) { fun draw() = vm.show() }
+class Case { val s = Screen(Vm()); fun run(): Any = s.draw() }
+=== 2 expect b1
+class Vm { var n = 1; private fun text() = "b" + n; fun show() = text() }
+class Screen(val vm: Vm) { fun draw() = vm.show() }
+class Case { val s = Screen(Vm()); fun run(): Any = s.draw() }
+
+## edit taken back
+=== 1 expect 1
+class Vm { fun f() = 1 }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 2 expect 2
+class Vm { fun f() = 2 }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 3 expect 1
+class Vm { fun f() = 1 }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+
+## private members
+=== 1 expect 3
+class Vm { private var secret = 3; private fun twice(x: Int) = x * 2; fun get() = secret }
+class Case { val vm = Vm(); fun run(): Any = vm.get() }
+=== 2 expect 8
+class Vm { private var secret = 3; private fun twice(x: Int) = x * 2; fun get(): Int { secret++; return twice(secret) } }
+class Case { val vm = Vm(); fun run(): Any = vm.get() }
+
+## new method
+=== 1 expect 4
+class Vm { var n = 4 }
+class Case { val vm = Vm(); fun run(): Any = vm.n }
+=== 2 expect 16
+class Vm { var n = 4; fun squared() = n * n }
+class Case { val vm = Vm(); fun run(): Any = vm.squared() }
+=== 3 expect 64
+class Vm { var n = 4; fun squared() = n * n; private fun more(x: Long, y: Double) = x * y; fun cubed() = more(squared().toLong(), n.toDouble()).toInt() }
+class Case { val vm = Vm(); fun run(): Any = vm.cubed() }
+
+## new method used by a file that did not change again
+=== 1 expect 1
+class Vm { var n = 1 }
+class Helper { fun h(vm: Vm) = vm.n }
+class Case { val vm = Vm(); val h = Helper(); fun run(): Any = h.h(vm) }
+=== 2 expect 11
+class Vm { var n = 1; fun extra() = n + 10 }
+class Helper { fun h(vm: Vm) = vm.extra() }
+class Case { val vm = Vm(); val h = Helper(); fun run(): Any = h.h(vm) }
+=== 3 expect 101
+class Vm { var n = 1; fun extra() = n + 100 }
+class Helper { fun h(vm: Vm) = vm.extra() }
+class Case { val vm = Vm(); val h = Helper(); fun run(): Any = h.h(vm) }
+
+## new method overridden below
+=== 1 expect ok
+open class Shape { open fun name() = "shape" }
+class Circle : Shape() { override fun name() = "circle" }
+class Case { val all = listOf(Shape(), Circle()); fun run(): Any = "ok" }
+=== 2 expect shape1 circle2
+open class Shape { open fun name() = "shape"; open fun sides() = 1 }
+class Circle : Shape() { override fun name() = "circle"; override fun sides() = super.sides() + 1 }
+class Case { val all = listOf(Shape(), Circle()); fun run(): Any = all.joinToString(" ") { it.name() + it.sides() } }
+
+## new method on an interface
+=== 1 expect a
+interface Repo { fun get(): String }
+class Net : Repo { override fun get() = "a" }
+class Case { val r: Repo = Net(); fun run(): Any = r.get() }
+=== 2 expect ab!
+interface Repo { fun get(): String; fun more(): String; fun bang() = "!" }
+class Net : Repo { override fun get() = "a"; override fun more() = "b" }
+class Case { val r: Repo = Net(); fun run(): Any = r.get() + r.more() + r.bang() }
+
+## new field with a first value
+=== 1 expect 5
+class Vm { var count = 5 }
+class Case { val vm = Vm(); fun run(): Any = vm.count }
+=== 2 expect 5 [x] 10 2.5
+class Vm { var count = 5; val names = mutableListOf("x"); var twice = count * 2; var d = 2.5 }
+class Case { val vm = Vm(); fun run(): Any = "${vm.count} ${vm.names} ${vm.twice} ${vm.d}" }
+=== 3 expect 5 [x, y] 10 3.5
+class Vm { var count = 5; val names = mutableListOf("x"); var twice = count * 2; var d = 2.5; fun grow() { names += "y"; d++ } }
+class Case { val vm = Vm(); fun run(): Any { vm.grow(); return "${vm.count} ${vm.names} ${vm.twice} ${vm.d}" } }
+
+## new field keeps its value over later edits
+=== 1 expect 0
+class Vm { fun f() = 0 }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 2 expect 1
+class Vm { var clicks = 0; fun f(): Int { clicks++; return clicks } }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 3 expect 102
+class Vm { var clicks = 0; fun f(): Int { clicks++; return clicks + 100 } }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+
+## new field from a constructor value
+=== 1 expect ann
+class Repo(val who: String)
+class Vm(private val repo: Repo) { fun f() = repo.who }
+class Case { val vm = Vm(Repo("ann")); fun run(): Any = vm.f() }
+=== 2 expect ANN
+class Repo(val who: String)
+class Vm(private val repo: Repo) { val loud = repo.who.uppercase(); fun f() = loud }
+class Case { val vm = Vm(Repo("ann")); fun run(): Any = vm.f() }
+
+## removed field and method
+=== 1 expect 9
+class Vm { var a = 9; var b = 1; fun gone() = b }
+class Case { val vm = Vm(); fun run(): Any = vm.a }
+=== 2 expect 10
+class Vm { var a = 9; fun f() = a + 1 }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+
+## model gets a property with a default
+=== 1 expect User(name=Asha, age=25)
+data class User(val name: String, val age: Int)
+class Vm { var user = User("Asha", 25) }
+class Case { val vm = Vm(); fun run(): Any = vm.user }
+=== 2 expect User(name=Asha, email=none, age=25) User(name=Asha, email=none, age=26) User(name=Bo, email=b@x, age=3) true
+data class User(val name: String, val email: String = "none", val age: Int)
+class Vm { var user = User("Asha", age = 25) }
+class Case { val vm = Vm(); fun run(): Any = "${vm.user} ${vm.user.copy(age = 26)} ${User("Bo", "b@x", 3)} ${vm.user == User("Asha", age = 25)}" }
+
+## model gets a property without a default
+=== 1 expect 1
+data class User(val name: String)
+class Case { val u = User("a"); fun run(): Any = 1 }
+=== 2 refused comes from the constructor without a default
+data class User(val name: String, val age: Int)
+class Case { val u = User("a", 2); fun run(): Any = u.age }
+
+## property type changed
+=== 1 expect 5
+class Vm { var total: Int = 5 }
+class Case { val vm = Vm(); fun run(): Any = vm.total }
+=== 2 expect five
+class Vm { var total: String = "five" }
+class Case { val vm = Vm(); fun run(): Any = vm.total }
+
+## constructor body
+=== 1 expect 1
+class P(val x: Int) { val y = x }
+class Case { val p = P(1); fun run(): Any = p.y }
+=== 2 expect 1 20
+class P(val x: Int) { val y = x * 10 }
+class Case { val p = P(1); fun run(): Any = "${p.y} ${P(2).y}" }
+
+## sealed states
+=== 1 expect Loading
+sealed class State { object Loading : State() { override fun toString() = "Loading" }; data class Done(val n: Int) : State() }
+class Vm { var state: State = State.Loading }
+class Case { val vm = Vm(); fun run(): Any = vm.state }
+=== 2 expect Loading Failed(why=no) wait
+sealed class State { object Loading : State() { override fun toString() = "Loading" }; data class Done(val n: Int) : State(); data class Failed(val why: String) : State() }
+class Vm { var state: State = State.Loading; fun fail() { state = State.Failed("no") }; fun text(s: State) = when (s) { is State.Loading -> "wait"; is State.Done -> "done"; is State.Failed -> s.why } }
+class Case { val vm = Vm(); fun run(): Any { val first = vm.state; vm.fail(); return "$first ${vm.state} ${vm.text(first)}" } }
+=== 3 expect Failed(why=no) no!
+sealed class State { object Loading : State() { override fun toString() = "Loading" }; data class Done(val n: Int) : State(); data class Failed(val why: String) : State() { fun loud() = "$why!" } }
+class Vm { var state: State = State.Loading; fun text(s: State) = when (s) { is State.Loading -> "wait"; is State.Done -> "done"; is State.Failed -> s.loud() } }
+class Case { val vm = Vm(); fun run(): Any = "${vm.state} ${vm.text(vm.state)}" }
+
+## lambda edited
+=== 1 expect 2
+class Vm { val xs = listOf(1, 2); fun f(k: Int) = xs.map { it * k }.last() }
+class Case { val vm = Vm(); fun run(): Any = vm.f(1) }
+=== 2 expect 103
+class Vm { val xs = listOf(1, 2); fun f(k: Int) = xs.map { it * k + 100 + 1 }.last() }
+class Case { val vm = Vm(); fun run(): Any = vm.f(1) }
+
+## old lambda after one is added above it
+=== 1 expect one:5
+class Vm { var n = 5; var click: () -> String = { "none" }; fun set() { click = { "one:" + n } } }
+class Case { val vm = Vm(); fun run(): Any { vm.set(); return vm.click() } }
+=== 2 expect one:6 zero one:6
+class Vm { var n = 5; var click: () -> String = { "none" }; var other: () -> String = { "x" }; fun set() { other = { "zero" }; click = { "one:" + n } } }
+class Case { val vm = Vm(); fun run(): Any { vm.n++; val old = vm.click(); vm.set(); return old + " " + vm.other() + " " + vm.click() } }
+
+## anonymous object
+=== 1 expect 5
+interface L { fun on(): Int }
+class Vm { var n = 5; fun make() = object : L { override fun on() = n } }
+class Case { val vm = Vm(); var l: L = vm.make(); fun run(): Any = l.on() }
+=== 2 expect 50 50
+interface L { fun on(): Int }
+class Vm { var n = 5; fun make() = object : L { override fun on() = n * 10 } }
+class Case { val vm = Vm(); var l: L = vm.make(); fun run(): Any = "${l.on()} ${vm.make().on()}" }
+
+## new class, edited later
+=== 1 expect 0
+class Vm { var any: Any? = null }
+class Case { val vm = Vm(); fun run(): Any = 0 }
+=== 2 expect Item1
+class Item(var id: Int) { override fun toString() = "Item$id" }
+class Vm { var any: Any? = null; fun f(): Any? { any = Item(1); return any } }
+class Case { val vm = Vm(); fun run(): Any = vm.f().toString() }
+=== 3 expect Thing1/red
+class Item(var id: Int) { val color = "red"; override fun toString() = "Thing$id/$color" }
+class Vm { var any: Any? = null; fun f(): Any? = any as Item }
+class Case { val vm = Vm(); fun run(): Any = vm.f().toString() }
+
+## singleton and companion
+=== 1 expect 1
+object Store { var n = 1 }
+class Vm { fun f() = Store.n }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 2 expect 2 9 tag
+object Store { var n = 1; val big = 9 }
+class Vm { fun f(): String { Store.n++; return "${Store.n} ${Store.big} $TAG" }; companion object { val TAG = "tag" } }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 3 expect 3 9 tag.
+object Store { var n = 1; val big = 9 }
+class Vm { fun f(): String { Store.n++; return "${Store.n} ${Store.big} $TAG." }; companion object { val TAG = "tag" } }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+
+## top level functions and properties
+=== 1 expect 1
+var counter = 1
+fun show() = "$counter"
+class Case { fun run(): Any = show() }
+=== 2 expect 2:b
+var counter = 1
+val letter = "b"
+fun show(): String { counter++; return join(letter) }
+private fun join(s: String) = "$counter:$s"
+class Case { fun run(): Any = show() }
+
+## const value
+=== 1 expect 1
+object C { const val SIZE = 1 }
+class Case { fun run(): Any = C.SIZE }
+=== 2 expect 2
+object C { const val SIZE = 2 }
+class Case { fun run(): Any = C.SIZE }
+
+## default arguments
+=== 1 expect 3
+class Vm { fun f(a: Int = 1, b: Int = 2) = a + b }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+=== 2 expect 33
+class Vm { fun f(a: Int = 1, b: Int = 2, c: Int = 30) = a + b + c }
+class Case { val vm = Vm(); fun run(): Any = vm.f() }
+
+## lazy and delegated
+=== 1 expect 1
+class Vm { val a by lazy { 1 } }
+class Case { val vm = Vm(); fun run(): Any = vm.a }
+=== 2 expect 1 2
+class Vm { val a by lazy { 1 }; val b by lazy { a + 1 } }
+class Case { val vm = Vm(); fun run(): Any = "${vm.a} ${vm.b}" }
+
+## generics and when on an enum
+=== 1 expect low
+enum class Level { LOW, HIGH }
+class Box<T>(val v: T) { fun <R> map(f: (T) -> R) = Box(f(v)) }
+class Case { val b = Box(Level.LOW); fun run(): Any = b.map { when (it) { Level.LOW -> "low"; Level.HIGH -> "high" } }.v }
+=== 2 expect HIGHhigh
+enum class Level { LOW, HIGH }
+class Box<T>(val v: T) { fun <R> map(f: (T) -> R) = Box(f(v)) }
+class Case { val b = Box(Level.LOW); fun run(): Any = b.map { when (it) { Level.HIGH -> "x"; Level.LOW -> Level.HIGH } }.map { "$it" + "high" }.v }
+
+## enum entry added
+=== 1 expect 1
+enum class Level { LOW }
+class Case { fun run(): Any = Level.entries.size }
+=== 2 refused other enum entries
+enum class Level { LOW, HIGH }
+class Case { fun run(): Any = Level.entries.size }
+
+## parent class changed
+=== 1 expect 1
+open class A; open class B
+class Vm : A()
+class Case { val vm = Vm(); fun run(): Any = 1 }
+=== 2 refused extends or implements something else
+open class A; open class B
+class Vm : B()
+class Case { val vm = Vm(); fun run(): Any = 1 }
+
+## override added
+=== 1 expect 1
+class Vm { var n = 1 }
+class Case { val vm = Vm(); fun run(): Any = 1 }
+=== 2 expect vm
+class Vm { var n = 1; override fun toString() = "vm" }
+class Case { val vm = Vm(); fun run(): Any = vm.toString() }
+
+## override removed
+=== 1 expect sub
+open class A { open fun f() = "a" }
+class Vm : A() { override fun f() = "sub" }
+class Case { val vm: A = Vm(); fun run(): Any = vm.f() }
+=== 2 expect a
+open class A { open fun f() = "a" }
+class Vm : A()
+class Case { val vm: A = Vm(); fun run(): Any = vm.f() }
+
+## refused, then saved again without it
+=== 1 expect 1
+class Vm { var n = 1 }
+class Case { val vm = Vm(); fun run(): Any = vm.n }
+=== 2 refused implements something else
+class Vm : Runnable { var n = 1; override fun run() {} }
+class Case { val vm = Vm(); fun run(): Any = vm.n }
+=== 3 expect 7
+class Vm { var n = 1; fun six() = 6 }
+class Case { val vm = Vm(); fun run(): Any = vm.n + vm.six() }
+
+## suspend function edited
+=== 1 expect 11
+import kotlinx.coroutines.*
+class Vm { var n = 1; suspend fun load(x: Int): Int { delay(1); n += x; delay(1); return n } }
+class Case { val vm = Vm(); fun run(): Any = runBlocking { vm.load(10) } }
+=== 2 expect 211
+import kotlinx.coroutines.*
+class Vm { var n = 1; suspend fun load(x: Int): Int { delay(1); n += x * 10; delay(1); n += 100; yield(); return n } }
+class Case { val vm = Vm(); fun run(): Any = runBlocking { vm.load(10) } }
+
+## suspend call under way during edits
+=== 1 expect started1
+import kotlinx.coroutines.*
+class Vm { val log = StringBuilder(); val gate = CompletableDeferred<Unit>(); suspend fun load(): String { log.append("start1 "); gate.await(); log.append("end1 "); return "r1" } }
+class Case { val vm = Vm(); var d: Deferred<String>? = null; fun run(): Any { d = CoroutineScope(Dispatchers.Unconfined).async { vm.load() }; return "started1" } }
+=== 2 expect started2
+import kotlinx.coroutines.*
+class Vm { val log = StringBuilder(); val gate = CompletableDeferred<Unit>(); suspend fun load(): String { log.append("start2 "); gate.await(); yield(); log.append("end2 "); return "r2" } }
+class Case { val vm = Vm(); var d: Deferred<String>? = null; var d2: Deferred<String>? = null; fun run(): Any { d2 = CoroutineScope(Dispatchers.Unconfined).async { vm.load() }; return "started2" } }
+=== 3 expect start1 start2 end1 end2 start3 end3 r1r2r3
+import kotlinx.coroutines.*
+class Vm { val log = StringBuilder(); val gate = CompletableDeferred<Unit>(); suspend fun load(): String { log.append("start3 "); gate.await(); yield(); log.append("end3 "); yield(); return "r3" } }
+class Case { val vm = Vm(); var d: Deferred<String>? = null; var d2: Deferred<String>? = null; fun run(): Any { vm.gate.complete(Unit); return runBlocking { val a = d!!.await() + d2!!.await(); val b = vm.load(); "" + vm.log + a + b } } }
+
+## flow state stays
+=== 1 expect [a]
+import kotlinx.coroutines.flow.*
+data class Ui(val items: List<String> = emptyList())
+class Vm { private val _ui = MutableStateFlow(Ui()); val ui: StateFlow<Ui> = _ui; fun add(s: String) { _ui.update { it.copy(items = it.items + s) } } }
+class Case { val vm = Vm(); fun run(): Any { vm.add("a"); return vm.ui.value.items } }
+=== 2 expect [a, B] q false
+import kotlinx.coroutines.flow.*
+data class Ui(val items: List<String> = emptyList(), val busy: Boolean = false)
+class Vm { private val _ui = MutableStateFlow(Ui()); val ui: StateFlow<Ui> = _ui; private val _query = MutableStateFlow("q"); val query = _query.asStateFlow(); fun add(s: String) { _ui.update { it.copy(items = it.items + s.uppercase()) } } }
+class Case { val vm = Vm(); fun run(): Any { vm.add("b"); return "${vm.ui.value.items} ${vm.query.value} ${vm.ui.value.busy}" } }
+
+## real ViewModel
+=== 1 expect 1
+import androidx.lifecycle.ViewModel
+class Vm : ViewModel() { var n = 1; var cleared = false; override fun onCleared() { cleared = true } }
+class Case { val vm = Vm(); fun run(): Any = vm.n }
+=== 2 expect 1 [5] false
+import androidx.lifecycle.ViewModel
+class Vm : ViewModel() { var n = 1; var cleared = false; val log = mutableListOf(5); override fun onCleared() { super.onCleared(); log += 6 } }
+class Case { val vm = Vm(); fun run(): Any = "${vm.n} ${vm.log} ${vm.cleared}" }
+
+## class that needs arguments above it
+=== 1 expect no:1
+open class Oops(val code: Int) : RuntimeException("no:$code") { fun text() = message }
+class Case { val e = Oops(1); fun run(): Any = e.text()!! }
+=== 2 expect no:1! 1 4
+open class Oops(val code: Int) : RuntimeException("no:$code") { val twice = code * 2; fun text() = message + "!"; fun c() = code }
+class Case { val e = Oops(1); fun run(): Any = e.text() + " " + e.c() + " " + Oops(2).twice }
+
+## super calls
+=== 1 expect A
+open class A { open fun f() = "A" }
+class B : A() { override fun f() = super.f() }
+class Case { val b = B(); fun run(): Any = b.f() }
+=== 2 expect A2B
+open class A { open fun f() = "A2" }
+class B : A() { override fun f() = super.f() + "B" }
+class Case { val b = B(); fun run(): Any = b.f() }
+
+## nested and inner classes
+=== 1 expect 3
+class Vm { private var n = 3; inner class In { fun f() = n }; val i = In() }
+class Case { val vm = Vm(); fun run(): Any = vm.i.f() }
+=== 2 expect 43
+class Vm { private var n = 3; private fun p() = 40; inner class In { fun f() = n + p() }; val i = In() }
+class Case { val vm = Vm(); fun run(): Any = vm.i.f() }
+
+## inline functions and try
+=== 1 expect 1
+inline fun safe(f: () -> Int) = try { f() } catch (e: Exception) { -1 } finally { }
+class Case { fun run(): Any = safe { 1 } }
+=== 2 expect -9
+inline fun safe(f: () -> Int) = try { f() } catch (e: Exception) { -9 } finally { }
+class Case { fun run(): Any = safe { error("x") } }
+
+## many arguments and big types
+=== 1 expect 10.0
+class Vm { var t = 0.0; fun f(a: Long, b: Double, c: Byte, d: Boolean, e: Char, f: FloatArray) { t = a + b } }
+class Case { val vm = Vm(); fun run(): Any { vm.f(4L, 6.0, 1, true, 'x', floatArrayOf(1f)); return vm.t } }
+=== 2 expect 132.5
+class Vm { var t = 0.0; var last = 2L; fun f(a: Long, b: Double, c: Byte, d: Boolean, e: Char, f: FloatArray) { last += a; t = last + b + c + (if (d) 0 else 1) + e.code + f[0] - 0.5 } }
+class Case { val vm = Vm(); fun run(): Any { vm.f(4L, 6.0, 1, true, 'x', floatArrayOf(0f)); return vm.t } }
+
+## static value changed is kept and noted
+=== 1 expect 1
+object Config { val size = listOf(1) }
+class Case { fun run(): Any = Config.size.first() }
+=== 2 expect 1
+object Config { val size = listOf(2) }
+class Case { fun run(): Any = Config.size.first() }
+
+## suspend lambda and flow collection under way
+=== 1 expect 1
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+class Vm { val f = MutableStateFlow(1); val seen = mutableListOf<String>(); val scope = CoroutineScope(Dispatchers.Unconfined); private fun note(i: Int) { seen += "a$i" }; fun start() { scope.launch { f.collect { note(it) } } } }
+class Case { val vm = Vm(); fun run(): Any { vm.start(); return vm.seen.size } }
+=== 2 expect [a1, b2, b3]
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+class Vm { val f = MutableStateFlow(1); val seen = mutableListOf<String>(); val scope = CoroutineScope(Dispatchers.Unconfined); private fun note(i: Int) { seen += "b$i" }; fun start() { scope.launch { f.collect { note(it) } } } }
+class Case { val vm = Vm(); fun run(): Any { vm.f.value = 2; vm.f.value = 3; return vm.seen } }
+
+## private calls across nested java-like classes and operators
+=== 1 expect 3
+class V(val x: Int) { operator fun plus(o: V) = V(x + o.x) }
+class Case { val a = V(1); val b = V(2); fun run(): Any = (a + b).x }
+=== 2 expect 33 V(3)
+class V(val x: Int) { operator fun plus(o: V) = V((x + o.x) * 11); fun show() = "V($x)"; companion object { private val origin = V(3); fun start() = origin } }
+class Case { val a = V(1); val b = V(2); fun run(): Any = "${(a + b).x} ${V.start().show()}" }
+
+## two unrelated classes edited in turn
+=== 1 expect 11
+class A { var n = 1; fun f() = n }
+class B { var n = 10; fun f() = n }
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + b.f() }
+=== 2 expect 12
+class A { var n = 1; fun f() = n + 1 }
+class B { var n = 10; fun f() = n }
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + b.f() }
+=== 3 expect 112
+class A { var n = 1; fun f() = n + 1 }
+class B { var n = 10; fun f() = n + 100 }
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + b.f() }
+=== 4 expect 111
+class A { var n = 1; fun f() = n }
+class B { var n = 10; fun f() = n + 100 }
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + b.f() }
+
+## new field set only sometimes
+=== 1 expect 1
+class Vm(val n: Int) { fun f() = n }
+class Case { val vm = Vm(1); fun run(): Any = vm.f() }
+=== 2 refused is set in more than one place
+class Vm(val n: Int) { val t: String; init { if (n > 1) t = "big" else t = "small" }; fun f() = t }
+class Case { val vm = Vm(1); fun run(): Any = vm.f() }
+
+## value class and nullable model fields
+=== 1 expect Id(v=1)
+@JvmInline value class Id(val v: Int)
+data class M(val id: Id, val next: M? = null)
+class Case { val m = M(Id(1)); fun run(): Any = m.id }
+=== 2 expect Id(v=1) null 2
+@JvmInline value class Id(val v: Int) { fun up() = Id(v + 1) }
+data class M(val id: Id, val next: M? = null, val tags: Set<String> = setOf("a", "b"))
+class Case { val m = M(Id(1)); fun run(): Any = "${m.id} ${m.next} ${m.tags.size}" }
+
+## method made open to a new subclass
+=== 1 expect a
+open class Base { open fun f() = "a"; open fun g() = f() }
+class Case { val b = Base(); fun run(): Any = b.g() }
+=== 2 expect a! z!
+open class Base { open fun f() = "a"; open fun g() = f() + "!" }
+class Late(val s: String) : Base() { override fun f() = s }
+class Case { val b = Base(); fun run(): Any = b.g() + " " + Late("z").g() }
+=== 3 expect a? zz?
+open class Base { open fun f() = "a"; open fun g() = f() + "?" }
+class Late(val s: String) : Base() { override fun f() = s + s }
+class Case { val b = Base(); fun run(): Any = b.g() + " " + Late("z").g() }
+
+## first values built in steps
+=== 1 expect 1
+class Vm(val k: Int) { fun f() = k }
+class Case { val vm = Vm(1); fun run(): Any = vm.f() }
+=== 2 expect [1, 2, 3] {a=1, b=2} [x, y] [5, 6, 7] small 3 [p, q]
+class Vm(val k: Int, val extra: List<String> = listOf("p", "q")) {
+    val nums = listOf(1, 2, 3); val m = mapOf("a" to 1, "b" to 2); val arr = arrayOf("x", "y"); val ints = intArrayOf(5, 6, 7)
+    val word = if (k > 5) "big" else "small"; val summed = nums.let { l -> var s = 0; for (n in l) if (n < 3) s += n; s }
+    fun f() = "$nums $m ${arr.toList()} ${ints.toList()} $word $summed $extra"
+}
+class Case { val vm = Vm(1); fun run(): Any = vm.f() }
+
+## statics built in steps
+=== 1 expect 1
+object Cfg { val a = 1 }
+class Case { fun run(): Any = Cfg.a }
+=== 2 expect 1 [a, b] {k=v, l=w} 6
+object Cfg { val a = 1; val list = listOf("a", "b"); val map = mapOf("k" to "v", "l" to "w"); val n = listOf(1, 2, 3).sum() }
+class Case { fun run(): Any = "${Cfg.a} ${Cfg.list} ${Cfg.map} ${Cfg.n}" }
+
+## kept: callback made after edit 2 calls a private method edited in 3
+=== 1 expect 0
+class Case { var cb: (() -> String)? = null; private fun p() = "one"; fun run(): Any = 0 }
+=== 2 expect two
+class Case { var cb: (() -> String)? = null; private fun p() = "two"; fun run(): Any { if (cb == null) cb = { p() }; return cb!!() } }
+=== 3 expect three
+class Case { var cb: (() -> String)? = null; private fun p() = "three"; fun run(): Any { if (cb == null) cb = { p() }; return cb!!() } }
+
+## kept: method added in 2, edited in 3, called by callback made in 2
+=== 1 expect 0
+class Case { var cb: (() -> String)? = null; fun run(): Any = 0 }
+=== 2 expect two
+class Case { var cb: (() -> String)? = null; fun m() = "two"; fun run(): Any { if (cb == null) cb = { m() }; return cb!!() } }
+=== 3 expect three
+class Case { var cb: (() -> String)? = null; fun m() = "three"; fun run(): Any { if (cb == null) cb = { m() }; return cb!!() } }
+
+## kept: function added to an existing file, edited twice
+=== 1 expect 0
+fun old() = 1
+class Case { var cb: (() -> String)? = null; fun run(): Any = 0 }
+=== 2 expect two1
+fun old() = 1
+fun q() = "two" + old()
+class Case { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { q() }; return cb!!() } }
+=== 3 expect three5
+fun old() = 5
+fun q() = "three" + old()
+class Case { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { q() }; return cb!!() } }
+=== 4 expect four5
+fun old() = 5
+fun q() = "four" + old()
+class Case { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { q() }; return cb!!() } }
+
+## kept: callbacks from two edits, then the first code put back
+=== 1 expect a
+class Case { val cbs = ArrayList<() -> String>(); private fun p() = "a"; fun run(): Any = p() }
+=== 2 expect b
+class Case { val cbs = ArrayList<() -> String>(); private fun p() = "b"; fun run(): Any { cbs += { p() }; return cbs.joinToString("") { it() } } }
+=== 3 expect cc
+class Case { val cbs = ArrayList<() -> String>(); private fun p() = "c"; fun run(): Any { cbs += { p() }; return cbs.joinToString("") { it() } } }
+=== 4 expect a
+class Case { val cbs = ArrayList<() -> String>(); private fun p() = "a"; fun run(): Any = p() }
+=== 5 expect aaa
+class Case { val cbs = ArrayList<() -> String>(); private fun p() = "a"; fun run(): Any { cbs += { p() }; return cbs.joinToString("") { it() } } }
+
+## kept: added method that a later edit overrides
+=== 1 expect 0
+open class Base
+class Sub : Base()
+class Case { val b: Base = Sub(); var cb: (() -> String)? = null; fun run(): Any = 0 }
+=== 2 expect base
+open class Base { open fun m() = "base" }
+class Sub : Base()
+class Case { val b: Base = Sub(); var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { b.m() }; return cb!!() } }
+=== 3 expect sub+base3
+open class Base { open fun m() = "base3" }
+class Sub : Base() { override fun m() = "sub+" + super.m() }
+class Case { val b: Base = Sub(); var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { b.m() }; return cb!!() } }
+
+## kept: added methods of the same name, one removed later
+=== 1 expect 0
+class Case { var cb: (() -> String)? = null; fun run(): Any = 0 }
+=== 2 expect i2s2
+class Case { var cb: (() -> String)? = null; fun m(x: Int) = "i2"; fun m(x: String) = "s2"; fun run(): Any { if (cb == null) cb = { m(1) + m("") }; return cb!!() } }
+=== 3 expect i3s2
+class Case { var cb: (() -> String)? = null; fun m(x: Int) = "i3"; fun run(): Any { if (cb == null) cb = { m(1) }; return cb!!() } }
+
+## kept: added constructor edited
+=== 1 expect 0
+class P(var a: Int) { var t = "" }
+class Case { var cb: (() -> String)? = null; fun run(): Any = P(0).a }
+=== 2 expect 3two
+class P(var a: Int) { var t = ""; constructor(a: Int, b: Int) : this(a + b) { t = "two" } }
+class Case { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { P(1, 2).let { "${it.a}${it.t}" } }; return cb!!() } }
+=== 3 expect 2three
+class P(var a: Int) { var t = ""; constructor(a: Int, b: Int) : this(a * b) { t = "three" } }
+class Case { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = { P(1, 2).let { "${it.a}${it.t}" } }; return cb!!() } }
+
+## kept: added suspend function, waiting while it is edited
+=== 1 expect -
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+class Case { val gate = MutableSharedFlow<Int>(extraBufferCapacity = 9); var out = ""; fun run(): Any = "-" }
+=== 2 expect a2
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+class Case { val gate = MutableSharedFlow<Int>(extraBufferCapacity = 9); var out = ""; private suspend fun w(): String { out += "a2"; gate.first(); out += "b2"; gate.first(); return "c2" }
+fun run(): Any { CoroutineScope(Dispatchers.Unconfined).launch { while (true) { val r = w(); out += r } }; return out } }
+=== 3 expect a2b2c2a3
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+class Case { val gate = MutableSharedFlow<Int>(extraBufferCapacity = 9); var out = ""; private suspend fun w(): String { out += "a3"; gate.first(); out += "b3"; gate.first(); return "c3" }
+fun run(): Any { gate.tryEmit(1); gate.tryEmit(1); return out } }
+
+## kept: private method of an interface
+=== 1 expect one
+interface I { private fun p() = "one"; fun go() = p() }
+class Case : I { var cb: (() -> String)? = null; fun run(): Any = go() }
+=== 2 expect two
+interface I { private fun p() = "two"; fun go() = p(); fun later(): () -> String = { p() } }
+class Case : I { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = later(); return cb!!() } }
+=== 3 expect three
+interface I { private fun p() = "three"; fun go() = p(); fun later(): () -> String = { p() } }
+class Case : I { var cb: (() -> String)? = null; fun run(): Any { if (cb == null) cb = later(); return cb!!() } }
+
+## kept: a block that combine or map runs for as long as the flow is collected
+=== 1 expect a1/m1
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val tag = "a"; var seen = ""; var mapped = ""
+  init { scope.launch { combine(n, flowOf(0)) { x, _ -> tag + x }.collect { seen = it } }; scope.launch { n.map { "m" + it }.collect { mapped = it } } } }
+class Case { val vm = Vm(); fun run(): Any = vm.seen + "/" + vm.mapped }
+=== 2 expect a2!/M2
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val tag = "a"; var seen = ""; var mapped = ""
+  init { scope.launch { combine(n, flowOf(0)) { x, _ -> tag + x + listOf("?", "!").sortedByDescending { it.length }.last() }.collect { seen = it } }; scope.launch { n.map { "M" + it }.collect { mapped = it } } } }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 2; return vm.seen + "/" + vm.mapped } }
+=== 3 expect <a3>/W3
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val tag = "a"; var seen = ""; var mapped = ""
+  init { scope.launch { combine(n, flowOf(0)) { x, _ -> delay(0); "<" + tag + x + ">" }.collect { seen = it } }; scope.launch { n.map { "W" + it }.collect { mapped = it } } } }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 3; return vm.seen + "/" + vm.mapped } }
+=== 4 expect a4/m4
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val tag = "a"; var seen = ""; var mapped = ""
+  init { scope.launch { combine(n, flowOf(0)) { x, _ -> tag + x }.collect { seen = it } }; scope.launch { n.map { "m" + it }.collect { mapped = it } } } }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 4; return vm.seen + "/" + vm.mapped } }
+
+## kept: a block halfway ends in its own code, and starts in the new
+=== 1 expect []
+import kotlinx.coroutines.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val gate = CompletableDeferred<Int>(); val out = ArrayList<String>(); val k = 5L
+  val block: suspend (Int) -> Unit = { i -> val v = gate.await(); out += "old" + i + v + k }
+  init { scope.launch { block(1) } } }
+class Case { val vm = Vm(); fun run(): Any = vm.out }
+=== 2 expect [old195, new295]
+import kotlinx.coroutines.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); val gate = CompletableDeferred<Int>(); val out = ArrayList<String>(); val k = 5L
+  val block: suspend (Int) -> Unit = { i -> val v = gate.await(); out += "new" + i + v + k }
+  init { scope.launch { block(1) } } }
+class Case { val vm = Vm(); fun run(): Any { vm.gate.complete(9); vm.scope.launch { vm.block(2) }; return vm.out } }
+
+## kept: an object without state of its own
+=== 1 expect 3
+class Vm { val by = 2L; fun make(x: Int) = object : Comparator<Int> { override fun compare(a: Int, b: Int) = a + b + x * 0 }; val c = make(1) }
+class Case { val vm = Vm(); fun run(): Any = vm.c.compare(1, 2) }
+=== 2 expect 203
+class Vm { val by = 2L; fun make(x: Int) = object : Comparator<Int> { override fun compare(a: Int, b: Int) = a + b + x * 200 }; val c = make(1) }
+class Case { val vm = Vm(); fun run(): Any = vm.c.compare(1, 2) }
+
+## kept: blocks that changed places are not mixed up
+=== 1 expect one/two
+class Vm { val a = make(); fun make(): List<Comparable<Int>> = listOf(object : Comparable<Int> { override fun compareTo(other: Int) = 1 }, object : Comparable<Int> { override fun compareTo(other: Int) = 2 }) }
+class Case { val vm = Vm(); fun run(): Any = vm.a.joinToString("/") { if (it.compareTo(0) == 1) "one" else "two" } }
+=== 2 expect one/two
+class Vm { val a = make(); fun make(): List<Comparable<Int>> = listOf(object : Comparable<Int> { override fun compareTo(other: Int) = 2 }, object : Comparable<Int> { override fun compareTo(other: Int) = 1 }) }
+class Case { val vm = Vm(); fun run(): Any = vm.a.joinToString("/") { if (it.compareTo(0) == 1) "one" else "two" } }

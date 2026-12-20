@@ -21,22 +21,31 @@ class BuildTarget(val project: Project, val pipeline: BuildPipeline) {
 }
 
 internal sealed interface BuildState {
-    val message: ServerMessage
+    /** What tells a phone, given the build it runs. Null when only the whole app will do, and this is a patch. */
+    fun messagesFor(running: String?): List<ServerMessage>?
 
     data object Building : BuildState {
-        override val message = ServerMessage.Building
+        override fun messagesFor(running: String?) = listOf(ServerMessage.Building)
     }
 
-    class Ready(val bundle: Bundle, buildTime: Duration, ownPackages: List<String>) : BuildState {
-        override val message = ServerMessage.BundleReady(
-            id = bundle.id,
-            parts = bundle.parts.map { BundlePart(it.kind, it.hash, it.bytes.size) },
-            buildMillis = buildTime.inWholeMilliseconds,
-            ownPackages = ownPackages,
-        )
+    class Ready(val bundle: Bundle, private val buildTime: Duration, private val ownPackages: List<String>) : BuildState {
+        override fun messagesFor(running: String?): List<ServerMessage>? {
+            if (bundle.patch == null) {
+                return listOf(ServerMessage.BundleReady(bundle.id, bundle.announced(), buildTime.inWholeMilliseconds, ownPackages))
+            }
+            val line = bundle.line.toList()
+            val missed = line.indexOfFirst { it.id == running }
+            if (missed < 0) return null
+            // With nothing missed, the last one again: it says that the build is done.
+            return line.take(missed.coerceAtLeast(1)).reversed().mapNotNull { each ->
+                each.patch?.let { ServerMessage.Patch(each.id, it.onto.id, it.entry, each.announced()) }
+            }
+        }
+
+        private fun Bundle.announced() = parts.map { BundlePart(it.kind, it.hash, it.bytes.size) }
     }
 
-    class Failed(errors: List<Diagnostic>) : BuildState {
-        override val message = ServerMessage.BuildFailed(errors)
+    class Failed(val errors: List<Diagnostic>) : BuildState {
+        override fun messagesFor(running: String?) = listOf(ServerMessage.BuildFailed(errors))
     }
 }

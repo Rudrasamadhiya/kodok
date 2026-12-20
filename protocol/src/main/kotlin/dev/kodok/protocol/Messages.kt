@@ -15,7 +15,16 @@ sealed interface ClientMessage {
         /** Identifies the libraries built into this shell; loaded code must be compiled against the same set. */
         val runtimeId: String,
         val device: String,
+        /** Whether this phone puts a [ServerMessage.Patch] into the running app. Older ones only load whole bundles. */
+        val takesPatches: Boolean = false,
+        /** The build it runs now: after a lost connection, the patches since then are enough. */
+        val running: String? = null,
     ) : ClientMessage
+
+    /** The phone needs the whole app as a [ServerMessage.BundleReady]: a patch did not go in, or the app is to start over. */
+    @Serializable
+    @SerialName("needWhole")
+    data object NeedWhole : ClientMessage
 
     /** The loaded app crashed the shell; sent on the next connection so the PC terminal shows it. */
     @Serializable
@@ -66,6 +75,14 @@ sealed interface ServerMessage {
         /** Package prefixes the bundle's own classes win in over the shell's: libraries the app brings its own version of. */
         val ownPackages: List<String> = emptyList(),
     ) : ServerMessage
+
+    /**
+     * A new build, as a change to the running app: DEX files to load on top of the code of build [onto],
+     * and the class whose static `apply()` switches the app over. Only for phones that take patches.
+     */
+    @Serializable
+    @SerialName("patch")
+    data class Patch(val id: String, val onto: String, val entry: String, val parts: List<BundlePart>) : ServerMessage
 
     @Serializable
     @SerialName("buildFailed")

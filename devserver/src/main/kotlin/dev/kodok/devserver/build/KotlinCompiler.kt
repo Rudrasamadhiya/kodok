@@ -43,6 +43,8 @@ class KotlinCompiler {
          * earlier layer than its `actual`. Empty for any other code.
          */
         val layers: List<List<Path>> = emptyList(),
+        /** For [LiveCode]: Compose keeps a group around each remembered value, so edited code finds its values again. */
+        val liveEdits: Boolean = false,
     )
 
     init {
@@ -89,6 +91,9 @@ class KotlinCompiler {
             jvmTarget = options.jvmTarget
             moduleName = options.moduleName
             pluginClasspaths = options.plugins.map { it.toString() }.toTypedArray()
+            if (options.liveEdits && options.plugins.any { "compose" in it.fileName.toString() }) {
+                pluginOptions = arrayOf(*pluginOptions.orEmpty(), "plugin:androidx.compose.compiler.plugins.kotlin:featureFlag=-OptimizeNonSkippingGroups")
+            }
             if (options.friendPaths.isNotEmpty()) friendPaths = options.friendPaths.map { it.toString() }.toTypedArray()
             if (options.optIn.isNotEmpty()) optIn = (optIn.orEmpty().toList() + options.optIn).toTypedArray()
             if (options.layers.isNotEmpty()) {

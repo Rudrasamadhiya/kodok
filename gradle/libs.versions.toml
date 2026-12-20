@@ -28,6 +28,7 @@ serializationForApps = "1.8.1"
 jmdns = "3.6.5"
 ktor = "3.0.3"
 r8 = "9.5.36"
+asm = "9.9"
 slf4j = "2.0.16"
 junit = "4.13.2"
 shellMinSdk = "27"
@@ -75,6 +76,8 @@ kotlin-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-em
 kotlin-compose-compiler-plugin = { module = "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable", version.ref = "kotlin" }
 kotlin-serialization-compiler-plugin = { module = "org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable", version.ref = "kotlin" }
 kotlin-parcelize-compiler-plugin = { module = "org.jetbrains.kotlin:kotlin-parcelize-compiler", version.ref = "kotlin" }
+asm-commons = { module = "org.ow2.asm:asm-commons", version.ref = "asm" }
+asm-util = { module = "org.ow2.asm:asm-util", version.ref = "asm" }
 r8 = { module = "com.android.tools:r8", version.ref = "r8" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.ref = "ktor" }

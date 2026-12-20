@@ -1,0 +1,368 @@
+## deleted class: its object lives on
+=== 1 expect circle 3
+interface Shape { fun name(): String }
+class Circle(val r: Int) : Shape { override fun name() = "circle $r" }
+class Case { val s: Shape = Circle(3); fun run(): Any = s.name() }
+=== 2 expect shape: circle 3
+interface Shape { fun name(): String }
+class Case { val s: Shape = square(); fun square(): Shape = object : Shape { override fun name() = "square" }; fun run(): Any = "shape: " + s.name() }
+
+## deleted class comes back changed
+=== 1 expect 1
+open class A { var n = 1; open fun f() = n }
+class Case { val a: Any = A(); fun run(): Any = (a as A).f() }
+=== 2 expect gone
+class Case { val a: Any = ""; fun run(): Any = "gone" }
+=== 3 expect 1+7=8
+open class A { var n = 1; var more = 7; open fun f() = n + more; fun text() = "$n+$more=${f()}" }
+class Case { val a: Any = A(); fun run(): Any = (a as A).text() }
+
+## added class deleted, then back with another parent
+=== 1 expect 0
+open class P { open fun f() = 1 }
+class Case { var x: Any? = null; fun run(): Any = 0 }
+=== 2 expect 2
+open class P { open fun f() = 1 }
+class N : P() { override fun f() = 2 }
+class Case { var x: Any? = null; fun run(): Any { x = N(); return (x as P).f() } }
+=== 3 expect 1
+open class P { open fun f() = 1 }
+class Case { var x: Any? = null; fun run(): Any = P().f() }
+=== 4 refused extends or implements something else
+open class P { open fun f() = 1 }
+open class Q { open fun f() = 5 }
+class N : Q() { override fun f() = 6 }
+class Case { var x: Any? = null; fun run(): Any = N().f() }
+
+## deleted child of a sealed parent, still on screen
+=== 1 expect loading
+sealed class S { object Loading : S(); class Done(val v: Int) : S() }
+class Case { var s: S = S.Loading; fun show() = when (val x = s) { S.Loading -> "loading"; is S.Done -> "done" + x.v }; fun run(): Any = show() }
+=== 2 expect other
+sealed class S { class Done(val v: Int) : S() }
+class Case { var s: S = S.Done(1); fun show() = when (val x = s) { is S.Done -> "done" + x.v; else -> "other" }; fun run(): Any = show() }
+
+## renamed class: the property starts again
+=== 1 expect 9
+class User(val age: Int)
+class Vm { var u = User(1) }
+class Case { val vm = Vm().also { it.u = User(9) }; fun run(): Any = vm.u.age }
+=== 2 expect 1
+class Person(val age: Int)
+class Vm { var u = Person(1) }
+class Case { val vm = Vm(); fun run(): Any = vm.u.age }
+
+## renamed class inside a kept list
+=== 1 expect [9]
+class User(val age: Int)
+class Vm { val list = arrayListOf(User(9)) }
+class Case { val vm = Vm(); fun run(): Any = vm.list.map { it.age } }
+=== 2 expect [4]
+class Person(val age: Int)
+class Vm { val list = arrayListOf(Person(4)) }
+class Case { val vm = Vm(); fun run(): Any = vm.list.map { it.age } }
+
+## what a kept list or flow holds changes type
+=== 1 expect 1 2
+import kotlinx.coroutines.flow.*
+class Vm { private val _n = MutableStateFlow(1); val n: StateFlow<Int> = _n; val m = hashMapOf("a" to 2) }
+class Case { val vm = Vm(); fun run(): Any = "${vm.n.value} ${vm.m["a"]!! + 0}" }
+=== 2 expect 3 2
+import kotlinx.coroutines.flow.*
+class Vm { private val _n = MutableStateFlow("one"); val n: StateFlow<String> = _n; val m = hashMapOf("a" to "bb") }
+class Case { val vm = Vm(); fun run(): Any = "${vm.n.value.length} ${vm.m["a"]!!.length}" }
+=== 3 expect 3 2!
+import kotlinx.coroutines.flow.*
+class Vm { private val _n = MutableStateFlow("one"); val n: StateFlow<String> = _n; val m = hashMapOf("a" to "bb") }
+class Case { val vm = Vm(); fun run(): Any = "${vm.n.value.length} ${vm.m["a"]!!.length}!" }
+=== 4 expect 1 2
+import kotlinx.coroutines.flow.*
+class Vm { private val _n = MutableStateFlow(1); val n: StateFlow<Int> = _n; val m = hashMapOf("a" to 2) }
+class Case { val vm = Vm(); fun run(): Any = "${vm.n.value} ${vm.m["a"]!! + 0}" }
+
+## object redesigned: renamed, computed, stored, moved
+=== 1 expect 5 10 x
+class Item { var count = 5; val twice get() = count * 2; val tag = "x" }
+class Case { val i = Item(); fun run(): Any = "${i.count} ${i.twice} ${i.tag}" }
+=== 2 expect 5 99 tag5 1
+class Item { var count = 5; var twice = 99; val tag get() = "tag$count"; var total = 1 }
+class Case { val i = Item(); fun run(): Any = "${i.count} ${i.twice} ${i.tag} ${i.total}" }
+=== 3 expect 8 99 shared
+class Item { var amount = 8; var twice = 99; companion object { val tag = "shared" } }
+class Case { val i = Item(); fun run(): Any = "${i.amount} ${i.twice} ${Item.tag}" }
+
+## data class: properties swapped, one gone
+=== 1 expect P(a=1, b=2, c=3)
+data class P(val a: Int, val b: Int, val c: Int)
+class Case { var p = P(1, 2, 3); fun run(): Any = p }
+=== 2 expect P(b=2, a=1) P(b=2, a=9) 2
+data class P(val b: Int, val a: Int)
+class Case { var p = P(5, 6); fun run(): Any = "$p ${p.copy(a = 9)} ${p.component1()}" }
+
+## data class as a key: not found any more once it has a new property, and noted
+=== 1 expect v
+data class K(val id: Int)
+class Case { val map = hashMapOf(K(1) to "v"); fun run(): Any = map[K(1)].toString() }
+=== 2 expect null
+data class K(val id: Int, val more: Int = 0)
+class Case { val map = hashMapOf(K(1) to "v"); fun run(): Any = map[K(1)].toString() }
+
+## class becomes a data class
+=== 1 expect 1
+class P(val a: Int)
+class Case { val p = P(1); fun run(): Any = p.a }
+=== 2 expect P(a=1) true
+data class P(val a: Int)
+class Case { val p = P(1); fun run(): Any = "$p ${p == P(1)}" }
+
+## class becomes an object, an interface, an enum
+=== 1 expect 1
+class A { fun f() = 1 }
+class B { fun f() = 1 }
+class Case { fun run(): Any = A().f() * B().f() }
+=== 2 expect 6
+object A { var n = 2; fun f() = n }
+class B { fun f() = 3 }
+class Case { fun run(): Any = A.f() * B().f() }
+=== 3 refused is another kind of class
+object A { var n = 2; fun f() = n }
+interface B { fun f() = 3 }
+class Case { fun run(): Any = A.f() }
+
+## parent edited: children that inherit, override and call super
+=== 1 expect [p1, b, p1c]
+open class P { var n = 1; open fun f() = "p$n" }
+class A : P()
+class B : P() { override fun f() = "b" }
+class C : P() { override fun f() = super.f() + "c" }
+class Case { val all = listOf(A(), B(), C()); fun run(): Any = all.map { it.f() } }
+=== 2 expect [P1, b, P1c]
+open class P { var n = 1; open fun f() = "P$n" }
+class A : P()
+class B : P() { override fun f() = "b" }
+class C : P() { override fun f() = super.f() + "c" }
+class Case { val all = listOf(A(), B(), C()); fun run(): Any = all.map { it.f() } }
+=== 3 expect [Q1, b!, Q1c!]
+open class P { var n = 1; open fun f() = "Q$n" }
+class A : P()
+class B : P() { override fun f() = "b!" }
+class C : P() { override fun f() = super.f() + "c!" }
+class Case { val all = listOf(A(), B(), C()); fun run(): Any = all.map { it.f() } }
+
+## parent gets a field: each child object has its own
+=== 1 expect 0
+open class P
+class A : P()
+class B : P()
+class Case { val a = A(); val b = B(); val c = B(); fun run(): Any = 0 }
+=== 2 expect 11 12 1
+open class P { var hits = 1; fun hit(by: Int) { hits += by } }
+class A : P()
+class B : P()
+class Case { val a = A(); val b = B(); val c = B(); fun run(): Any { a.hit(10); b.hit(11); return "${a.hits} ${b.hits} ${c.hits}" } }
+
+## parent and child get a private field of the same name
+=== 1 expect 0
+open class P { fun p() = 0 }
+class A : P() { fun a() = 0 }
+class Case { val a = A(); fun run(): Any = a.p() + a.a() }
+=== 2 expect 1 20
+open class P { private var x = 1; private fun f() = x; fun p() = f() }
+class A : P() { private var x = 20; private fun f() = x; fun a() = f() }
+class Case { val a = A(); fun run(): Any = "${a.p()} ${a.a()}" }
+
+## parent gets an abstract method all children have
+=== 1 expect 0
+abstract class P
+class A : P()
+class B : P()
+class Case { val all = listOf(A(), B()); fun run(): Any = 0 }
+=== 2 expect [a, b]
+abstract class P { abstract fun f(): String }
+class A : P() { override fun f() = "a" }
+class B : P() { override fun f() = "b" }
+class Case { val all: List<P> = listOf(A(), B()); fun run(): Any = all.map { it.f() } }
+=== 3 expect [a, b2, c]
+abstract class P { abstract fun f(): String }
+class A : P() { override fun f() = "a" }
+class B : P() { override fun f() = "b2" }
+class C : P() { override fun f() = "c" }
+class Case { val all: List<P> = listOf(A(), B()); fun run(): Any = (all + C()).map { it.f() } }
+
+## child starts to override its parent
+=== 1 expect p p
+open class P { open fun f() = "p" }
+class A : P()
+class B : P()
+class User(val p: P) { fun use() = p.f() }
+class Case { val a = User(A()); val b = User(B()); fun run(): Any = a.use() + " " + b.use() }
+=== 2 expect a:p p
+open class P { open fun f() = "p" }
+class A : P() { override fun f() = "a:" + super.f() }
+class B : P()
+class User(val p: P) { fun use() = p.f() }
+class Case { val a = User(A()); val b = User(B()); fun run(): Any = a.use() + " " + b.use() }
+=== 3 expect A:q b:q
+open class P { open fun f() = "q" }
+class A : P() { override fun f() = "A:" + super.f() }
+class B : P() { override fun f() = "b:" + super.f() }
+class User(val p: P) { fun use() = p.f() }
+class Case { val a = User(A()); val b = User(B()); fun run(): Any = a.use() + " " + b.use() }
+=== 4 expect q b:q
+open class P { open fun f() = "q" }
+class A : P()
+class B : P() { override fun f() = "b:" + super.f() }
+class User(val p: P) { fun use() = p.f() }
+class Case { val a = User(A()); val b = User(B()); fun run(): Any = a.use() + " " + b.use() }
+
+## three levels: the middle one starts and stops to override
+=== 1 expect ca
+open class A { open fun f() = "a" }
+open class B : A()
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val c: A = C(); val b: A = B(); fun run(): Any = c.f() }
+=== 2 expect cba ba
+open class A { open fun f() = "a" }
+open class B : A() { override fun f() = "b" + super.f() }
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val c: A = C(); val b: A = B(); fun run(): Any = c.f() + " " + b.f() }
+=== 3 expect cA A
+open class A { open fun f() = "A" }
+open class B : A()
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val c: A = C(); val b: A = B(); fun run(): Any = c.f() + " " + b.f() }
+
+## method moved up into the parent, kept callback still calls the child's
+=== 1 expect a1
+open class P
+class A : P() { var n = 1; fun f() = "a$n" }
+class Case { val a = A(); val old: () -> String = a::f; fun run(): Any = old() }
+=== 2 expect p p
+open class P { fun f() = "p" }
+class A : P() { var n = 1 }
+class Case { val a = A(); val old: () -> String = { "" }; fun run(): Any = old() + " " + a.f() }
+
+## method moved down into the children
+=== 1 expect p p
+open class P { open fun f() = "p" }
+class A : P()
+class B : P()
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + " " + b.f() }
+=== 2 expect a b
+open class P
+class A : P() { fun f() = "a" }
+class B : P() { fun f() = "b" }
+class Case { val a = A(); val b = B(); fun run(): Any = a.f() + " " + b.f() }
+
+## parent method gets another argument and result, children too
+=== 1 expect [1, 2]
+abstract class P<T> { abstract fun get(x: Int): T }
+class A : P<Int>() { override fun get(x: Int) = x }
+class B : P<String>() { override fun get(x: Int) = "${x + 1}" }
+class Case { val all = listOf(A(), B()); fun run(): Any = all.map { it.get(1) } }
+=== 2 expect [k1, [k]]
+abstract class P<T> { abstract fun get(x: String): T }
+class A : P<String>() { override fun get(x: String) = x + 1 }
+class B : P<List<String>>() { override fun get(x: String) = listOf(x) }
+class Case { val all: List<P<*>> = listOf(A(), B()); fun run(): Any = all.map { it.get("k") } }
+
+## parent constructor gets a value the children pass
+=== 1 expect a
+open class P(val name: String)
+class A : P("a")
+class Case { val a = A(); fun run(): Any = a.name }
+=== 2 expect a0 b5
+open class P(val name: String, val size: Int = 0)
+class A : P("a")
+class B : P("b", 5)
+class Case { val a = A(); fun run(): Any = listOf(a, B()).joinToString(" ") { it.name + it.size } }
+
+## parent's init changed: new children run it, old ones stay
+=== 1 expect 1
+open class P { val log = arrayListOf("p"); init { log += "i" } }
+class A : P() { init { log += "a" } }
+class Case { val a = A(); fun run(): Any = 1 }
+=== 2 expect [p, i, a] [p, I, j, A]
+open class P { val log = arrayListOf("p"); init { log += "I"; log += "j" } }
+class A : P() { init { log += "A" } }
+class Case { val a = A(); fun run(): Any = "${a.log} ${A().log}" }
+
+## interface gets a method with a default, one class has its own
+=== 1 expect 0
+interface I { fun a() = 1 }
+class X : I
+class Y : I
+class Case { val all: List<I> = listOf(X(), Y()); fun run(): Any = 0 }
+=== 2 expect [2, 30] [1, 1]
+interface I { fun a() = 1; fun b() = a() + 1 }
+class X : I
+class Y : I { override fun b() = 30 }
+class Case { val all: List<I> = listOf(X(), Y()); fun run(): Any = "${all.map { it.b() }} ${all.map { it.a() }}" }
+=== 3 expect [2, 30] [1, 7]
+interface I { fun a() = 1; fun b() = a() + 1 }
+class X : I
+class Y : I { override fun a() = 7; override fun b() = 30 }
+class Case { val all: List<I> = listOf(X(), Y()); fun run(): Any = "${all.map { it.b() }} ${all.map { it.a() }}" }
+
+## class by delegation: its interface grows
+=== 1 expect 1
+interface I { fun a(): Int }
+class Real : I { override fun a() = 1 }
+class Wrap(val i: I) : I by i
+class Case { val w = Wrap(Real()); fun run(): Any = w.a() }
+=== 2 expect 1 2
+interface I { fun a(): Int; fun b(): Int }
+class Real : I { override fun a() = 1; override fun b() = 2 }
+class Wrap(val i: I) : I by i
+class Case { val w = Wrap(Real()); fun run(): Any = "${w.a()} ${w.b()}" }
+
+## new child of a parent that changes in the same edit, edited again
+=== 1 expect 1
+abstract class P { open fun f() = 1 }
+class A : P()
+class Case { val all = arrayListOf<P>(A()); fun run(): Any = all.sumOf { it.f() } }
+=== 2 expect 2 12 5
+abstract class P { protected var k = 2; open fun f() = k; fun g() = f() + 10 - f() + extra(); protected open fun extra() = f() }
+class A : P()
+class N : P() { init { k = 5 }; override fun f() = k }
+class Case { val all = arrayListOf<P>(A()); fun run(): Any { all.add(N()); return "${all[0].f()} ${all[0].g()} ${all[1].f()}" } }
+=== 3 expect 3 13 50 110
+abstract class P { protected var k = 2; open fun f() = k + 1; fun g() = f() + 10 - f() + extra(); protected open fun extra() = f() }
+class A : P()
+class N : P() { init { k = 5 }; override fun f() = k * 10; override fun extra() = 100 }
+class Case { val all = arrayListOf<P>(A()); fun run(): Any = "${all[0].f()} ${all[0].g()} ${all[1].f()} ${all[1].g()}" }
+
+## parent class of a ViewModel changed, two screens hold one
+=== 1 expect 1 2
+import androidx.lifecycle.ViewModel
+open class Base : ViewModel() { var n = 0; open fun add(x: Int) { n += x } }
+class V1 : Base()
+class V2 : Base()
+class Case { val a = V1(); val b = V2(); init { a.add(1); b.add(2) }; fun run(): Any = "${a.n} ${b.n}" }
+=== 2 expect 11!1 20
+import androidx.lifecycle.ViewModel
+open class Base : ViewModel() { var n = 0; var edits = 0; open fun add(x: Int) { n += x * 10; edits++ } }
+class V1 : Base() { override fun add(x: Int) { super.add(x); tag = "!" }; var tag = "" }
+class V2 : Base()
+class Case { val a = V1(); val b = V2(); fun run(): Any { a.add(1); return "${a.n}${a.tag}${a.edits} ${b.n}0".replace(" 20", " 20") } }
+
+## inner class and the class around it change together
+=== 1 expect 1
+class O { var n = 1; inner class I { fun f() = n }; val i = I() }
+class Case { val o = O(); fun run(): Any = o.i.f() }
+=== 2 expect 12
+class O { var n = 1; var m = 5; inner class I { var k = 6; fun f() = n + m + k }; val i = I() }
+class Case { val o = O(); fun run(): Any = o.i.f() }
+=== 3 refused comes from the constructor without a default
+class O { var n = 1; var m = 5; class I(val o: O) { var k = 6; fun f() = o.n + o.m + k }; val i = I(this) }
+class Case { val o = O(); fun run(): Any = o.i.f() }
+
+## two unrelated classes swap names
+=== 1 expect a b
+class A { fun f() = "a" }
+class B { fun f() = "b" }
+class Case { val x = A(); val y = B(); fun run(): Any = x.f() + " " + y.f() }
+=== 2 expect b a
+class B { fun f() = "a" }
+class A { fun f() = "b" }
+class Case { val x = A(); val y = B(); fun run(): Any = x.f() + " " + y.f() }

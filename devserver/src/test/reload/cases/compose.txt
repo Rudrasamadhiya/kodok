@@ -1,0 +1,226 @@
+## compose: text edited, remember kept
+=== 1 expect n=2 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+").click("+") }
+=== 2 expect count: 2 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("count: $n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+
+## compose: code added above remember
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect title fresh n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { val longer = "title"; Label(longer); val s = remember { mutableStateOf("fresh") }; Label(s.value); var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+=== 3 expect t2 fresh n=2 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { Label("t2"); val s = remember { mutableStateOf("fresh") }; Label(s.value); var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+
+## compose: click handler edited
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n += 1 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect n=11 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n += 10 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 3 expect n=111 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n += 100 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+
+## compose: button added above, then its handler edited
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n += 1 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect n=1 - +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("-") { n -= 1 }; Button("+") { n += 1 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("-").click("+") }
+=== 3 expect n=-48 - +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("-") { n -= 50 }; Button("+") { n += 1 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("-").click("+") }
+
+## compose: buttons swapped
+=== 1 expect n=10 a b
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("a") { n += 1 }; Button("b") { n += 10 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("b") }
+=== 2 expect n=21 b a
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("b") { n += 10 }; Button("a") { n += 1 } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("b").click("a") }
+
+## compose: nested content and a child's state
+=== 1 expect [A [x1 +]]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child() { var x by remember { mutableIntStateOf(0) }; Column { Label("x$x"); Button("+") { x++ } } }
+@Composable fun Screen() { Column { Label("A"); Child() } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect [B new [x1 +]]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child() { var x by remember { mutableIntStateOf(0) }; Column { Label("x$x"); Button("+") { x++ } } }
+@Composable fun Screen() { Column { Label("B"); Label("new"); Child() } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+=== 3 expect [B new [y1! +]]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child() { var x by remember { mutableIntStateOf(0) }; Column { Label("y$x!"); Button("+") { x++ } } }
+@Composable fun Screen() { Column { Label("B"); Label("new"); Child() } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+
+## compose: wrapped in a column
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect [n=2 +]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Column { Label("n=$n"); Button("+") { n++ } } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+
+## compose: branch and loop edited
+=== 1 expect on 0 1 flip
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var on by remember { mutableStateOf(false) }; if (on) Label("on") else Label("off"); for (i in 0..1) Label("$i"); Button("flip") { on = !on } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("flip") }
+=== 2 expect ON! extra 0. 1. 2. flip
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var on by remember { mutableStateOf(false) }; if (on) { Label("ON!"); Label("extra") } else Label("off"); for (i in 0..2) Label("$i."); Button("flip") { on = !on } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+
+## compose: remembered type changed
+=== 1 expect 0
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { val s by remember { mutableStateOf(0) }; Label("$s") }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+=== 2 expect ab
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { val s by remember { mutableStateOf("ab") }; Label(s.trim()) }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+
+## compose: parameter added to a child
+=== 1 expect c1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(n: Int) { Label("c$n") }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Child(n); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect c2z +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(n: Int, tail: String = "z") { Label("c$n$tail") }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Child(n); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+
+## compose: view model and screen edited together
+=== 1 expect [a] add
+import androidx.compose.runtime.*
+import host.*
+import kotlinx.coroutines.flow.*
+data class Ui(val items: List<String> = emptyList())
+class Vm { val ui = MutableStateFlow(Ui()); fun add() { ui.update { it.copy(items = it.items + "a") } } }
+@Composable fun Screen(vm: Vm) { val ui by vm.ui.collectAsState(); Label("${ui.items}"); Button("add") { vm.add() } }
+class Case { val vm = Vm(); val t = Tree { Screen(vm) }; fun run(): Any = t.click("add") }
+=== 2 expect all [a, b] 2 add clear
+import androidx.compose.runtime.*
+import host.*
+import kotlinx.coroutines.flow.*
+data class Ui(val items: List<String> = emptyList(), val title: String = "all")
+class Vm { val ui = MutableStateFlow(Ui()); fun add() { ui.update { it.copy(items = it.items + "b") } }; fun clear() { ui.value = Ui() } }
+@Composable fun Screen(vm: Vm) { val ui by vm.ui.collectAsState(); Label(ui.title); Label("${ui.items}"); Label("${ui.items.size}"); Button("add") { vm.add() }; Button("clear") { vm.clear() } }
+class Case { val vm = Vm(); val t = Tree { Screen(vm) }; fun run(): Any = t.click("add") }
+
+## compose: same child added above
+=== 1 expect [x1 a] [x0 b]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(name: String) { var x by remember { mutableIntStateOf(0) }; Column { Label("x$x"); Button(name) { x++ } } }
+@Composable fun Screen() { Child("a"); Child("b") }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("a") }
+=== 2 expect [x2 a] [x0 c] [x1 b]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(name: String) { var x by remember { mutableIntStateOf(0) }; Column { Label("x$x"); Button(name) { x++ } } }
+@Composable fun Screen() { Child("a"); Child("c"); Child("b") }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("a").click("b") }
+
+## compose: constant argument becomes a value, and default left out
+=== 1 expect hi n=0z +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(a: String, b: String = "z") { val k = remember { a }; Label(k + b) }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("hi"); Child("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t }
+=== 2 expect hi1 n=y +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Child(a: String, b: String = "z") { val k = remember { a }; Label(k + b) }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("hi$n"); Child("n=", "y"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+
+## compose: new function, edited again
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect n=1 + [m1 ++]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Extra() { var m by remember { mutableIntStateOf(0) }; Column { Label("m$m"); Button("++") { m++ } } }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ }; Extra() }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("++") }
+=== 3 expect n=1 + [top M11 ++]
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Extra() { var m by remember { mutableIntStateOf(0) }; Column { Label("top"); Label("M$m"); Button("++") { m += 10 } } }
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ }; Extra() }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("++") }
+
+## compose: edited, then put back
+=== 1 expect n=1 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }
+=== 2 expect a n=1 - +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { Label("a"); var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("-") { n-- }; Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+").click("-") }
+=== 3 expect n=2 +
+import androidx.compose.runtime.*
+import host.*
+@Composable fun Screen() { var n by remember { mutableIntStateOf(0) }; Label("n=$n"); Button("+") { n++ } }
+class Case { val t = Tree { Screen() }; fun run(): Any = t.click("+") }

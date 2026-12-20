@@ -4,7 +4,7 @@ description: Every kodok command and option.
 ---
 
 ```
-kodok start [project folder] [--port <port>] [--dev-client] [--refresh] [--no-qr]
+kodok start [project folder] [--port <port>] [--dev-client] [--refresh] [--full-reload] [--no-qr]
 kodok build <development|preview|production> [project folder] [--no-share]
 kodok mcp [--port <port>]
 kodok setup
@@ -24,6 +24,7 @@ is read from its own Gradle build; nothing is installed on the phone.
 | `--port <port>` | Port to serve on. Default 8081, or the next free one up to 8100. |
 | `--dev-client` | Serve your app's [development build](/kodok/build/development/) instead of the Kodok app. |
 | `--refresh` | Ask Gradle about the project again, even though no build file changed. |
+| `--full-reload` | Start the app again on every save, instead of [changing it while it runs](/kodok/develop/state/). |
 | `--no-qr` | Leave the QR code out of the banner; the `kodok://` links are still printed. |
 
 **Fast restarts.** What Gradle reported is kept in `.kodok/gradle-model.json`. While no build file

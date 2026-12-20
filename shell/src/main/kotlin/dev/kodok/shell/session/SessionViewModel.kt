@@ -2,6 +2,7 @@ package dev.kodok.shell.session
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,12 +21,14 @@ import dev.kodok.shell.bundle.AppSavedState
 import dev.kodok.shell.bundle.AppViewModels
 import dev.kodok.shell.home.LauncherIcons
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One open app: its link to [server] and the build it shows. Lives as long as its task. */
 class SessionViewModel(private val app: KodokApplication, server: ServerAddress) : ViewModel() {
@@ -37,8 +40,19 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
 
     private val mainThread = Handler(Looper.getMainLooper())
 
-    /** The newest build the server announced, so Reload can start it over without the network. */
+    /**
+     * The newest build the server announced, so Reload can start it over without the network. Null once edits
+     * went into the running app: the PC has to make the whole app then.
+     */
     private var latestBundle: ServerMessage.BundleReady? = null
+
+    /** The next whole app starts over, without the state of the one before. */
+    private var startOver = false
+
+    /** What an app kept that crashed on an edit, for the whole app that replaces it. */
+    private var rescued: AppSavedState? = null
+
+    private var replacing = false
 
     /** Writes to the current connection; null while there is none. */
     private var send: ((ClientMessage) -> Unit)? = null
@@ -56,9 +70,11 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
 
     /** Starts the app over from its current build: fresh screens, fresh ViewModels. */
     fun reload() {
-        if (_session.value.link !is Link.Connected) connect()
-        val bundle = latestBundle ?: return
-        viewModelScope.launch { show(bundle, fresh = true) }
+        rescued = null
+        val bundle = latestBundle
+        startOver = bundle == null
+        if (_session.value.link !is Link.Connected) connect() else if (bundle == null) askForWhole()
+        if (bundle != null) viewModelScope.launch { show(bundle, fresh = true) }
     }
 
     /** Drops any waiting between attempts and tries the server right now. */
@@ -87,6 +103,22 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
      */
     private fun appCrashed(error: Throwable): Boolean {
         val crashed = _session.value.app ?: return false
+        // An edit put into the running app may be what fails: the whole app again, which keeps what a save keeps.
+        if (crashed.isPatched && (crashed.justPatched || error.isFromPatch()) && send != null) {
+            if (replacing) return true
+            replacing = true
+            send?.invoke(ClientMessage.Crash(error.stackTraceToString()))
+            mainThread.post {
+                replacing = false
+                crashed.savedState.detach()
+                rescued = crashed.savedState
+                _session.update { it.copy(app = null) }
+                crashed.retire()
+                shownIn?.recreate()
+                askForWhole()
+            }
+            return true
+        }
         // The state carried over from the last build may be what the changed code fails on: once more, without it.
         if (crashed.restored && crashed.justStarted) {
             _session.update { it.copy(app = null) }
@@ -111,6 +143,13 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
         return true
     }
 
+    /** Asks the PC for the whole app, not only the last edit. */
+    private fun askForWhole() {
+        latestBundle = null
+        _session.update { it.copy(building = send != null) }
+        send?.invoke(ClientMessage.NeedWhole)
+    }
+
     override fun onCleared() {
         app.launcherIcons.forget(this)
         _session.value.app?.retire()
@@ -120,9 +159,11 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
         connection?.cancel()
         _session.update { it.copy(link = Link.Connecting, building = false) }
         connection = viewModelScope.launch {
-            DevServerConnection(app.httpClient, _session.value.server, app.hello).events().collect(::handle)
+            DevServerConnection(app.httpClient, _session.value.server, ::hello).events().collect(::handle)
         }
     }
+
+    private fun hello() = app.hello.copy(takesPatches = true, running = _session.value.app?.bundleId.takeUnless { startOver })
 
     private suspend fun handle(event: ConnectionEvent) {
         when (event) {
@@ -134,8 +175,11 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
                     event.send(ClientMessage.Crash(crash.stackTrace))
                 }
             }
-            is ConnectionEvent.Lost -> _session.update { session ->
-                if (session.link is Link.Rejected) session else session.copy(link = Link.Reconnecting(event.reason), building = false)
+            is ConnectionEvent.Lost -> {
+                send = null
+                _session.update { session ->
+                    if (session.link is Link.Rejected) session else session.copy(link = Link.Reconnecting(event.reason), building = false)
+                }
             }
             is ConnectionEvent.Received -> when (val message = event.message) {
                 is ServerMessage.Welcome -> {
@@ -153,8 +197,10 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
                 }
                 is ServerMessage.BundleReady -> {
                     latestBundle = message
-                    show(message, fresh = false)
+                    show(message, fresh = startOver)
+                    startOver = false
                 }
+                is ServerMessage.Patch -> patch(message)
                 is ServerMessage.AgentRequest -> {
                     val reply = send
                     viewModelScope.launch {
@@ -172,6 +218,27 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
         }
     }
 
+    /** Puts an edit into the running app. Whatever goes wrong, the whole app does it. */
+    private suspend fun patch(patch: ServerMessage.Patch) {
+        val running = _session.value.app
+        if (running == null || startOver || (running.bundleId != patch.onto && running.bundleId != patch.id)) return askForWhole()
+        if (running.bundleId != patch.id) {
+            try {
+                val files = patch.parts.map { app.parts.get(_session.value.server, it) }
+                val code = withContext(Dispatchers.IO) { files.map { it.readBytes() } }
+                if (_session.value.app !== running) return // it crashed or started over meanwhile, and asked for what it needs
+                running.patch(patch.id, patch.entry, code)
+                latestBundle = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("Kodok", "The edit did not go into the running app", e)
+                return askForWhole()
+            }
+        }
+        _session.update { it.copy(building = false, problem = null) }
+    }
+
     /** Fetches (or reuses) the bundle's parts and swaps it in; the last working app stays up if that fails. */
     private suspend fun show(bundle: ServerMessage.BundleReady, fresh: Boolean) {
         val previous = _session.value.app
@@ -179,12 +246,13 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
             return _session.update { it.copy(building = false, problem = null) }
         }
         val loaded = try {
-            load(bundle) { code -> if (fresh) null else _session.value.app?.savedState?.carryOver(code) }
+            load(bundle) { code -> if (fresh) null else (_session.value.app?.savedState ?: rescued)?.carryOver(code) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return _session.update { it.copy(building = false, problem = Problem.LoadFailed(e.stackTraceToString())) }
         }
+        rescued = null
         _session.update { it.copy(app = loaded, building = false, problem = null) }
         previous?.retire()
     }
@@ -202,6 +270,9 @@ class SessionViewModel(private val app: KodokApplication, server: ServerAddress)
         return RunningApp(bundle.id, entry, resources, AppViewModels(app), savedState)
     }
 }
+
+/** Whether this is what code put together wrongly throws, rather than a mistake in it. */
+private fun Throwable.isFromPatch() = generateSequence(this) { it.cause }.take(20).any { it is LinkageError || it is ClassNotFoundException }
 
 /** What Kodok's home-screen icon shows for this session; null before it has an app or a build. */
 private fun Session.iconState(): LauncherIcons.State? = when {
