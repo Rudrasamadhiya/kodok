@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.math.max
@@ -57,6 +58,8 @@ class AppAgent(
             AgentCommand.Reload -> {
                 reload()
                 delay(RELOAD_SETTLE)
+                // The PC may have to make the whole app first.
+                withTimeoutOrNull(RELOAD_BUILD) { while (session().building) delay(100) }?.let { delay(RELOAD_SETTLE) }
                 activity()?.let { afterAction(it, "Reloaded") } ?: AgentResult("Reloaded")
             }
         }
@@ -200,6 +203,7 @@ class AppAgent(
         const val FRAME = 32L
         const val SETTLE = 450L
         const val RELOAD_SETTLE = 1500L
+        const val RELOAD_BUILD = 60_000L
         const val LONG_PRESS = 700L
         const val PAGE = 0.8f
         const val MAX_PAGES = 40

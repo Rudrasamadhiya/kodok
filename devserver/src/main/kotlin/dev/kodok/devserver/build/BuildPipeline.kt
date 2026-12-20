@@ -30,9 +30,18 @@ class Part(val kind: PartKind, val bytes: ByteArray) {
     val hash: String = sha256Hex(bytes)
 }
 
-/** A compiled app, ready for the phone: its code, the libraries the shell lacks, and its resources. */
-class Bundle(val parts: List<Part>) {
-    val id: String = sha256Hex(parts.joinToString("\n") { it.hash }.toByteArray())
+/**
+ * A compiled app, ready for the phone: its code, the libraries the shell lacks, and its resources.
+ * With a [patch], only the code that turns the build before into this one.
+ */
+class Bundle(val parts: List<Part>, val patch: Patch? = null) {
+    /** [entry]: the class whose `apply()` switches the app running [onto] over. */
+    class Patch(val onto: Bundle, val entry: String)
+
+    val id: String = sha256Hex((listOfNotNull(patch?.onto?.id) + parts.map { it.hash }).joinToString("\n").toByteArray())
+
+    /** This build and those it is a patch onto, back to the whole app. */
+    val line: Sequence<Bundle> get() = generateSequence(this) { it.patch?.onto }
 }
 
 sealed interface BuildOutcome {
@@ -47,6 +56,10 @@ sealed interface BuildOutcome {
         val dex: Duration,
         val warnings: Int,
         override val total: Duration,
+        /** For the developer, about code that went into the running app. */
+        val notes: List<String> = emptyList(),
+        /** Why the app has to start again; null when it doesn't, or a whole app was asked for. */
+        val restarts: String? = null,
     ) : BuildOutcome
 
     class Failure(val errors: List<Diagnostic>, override val total: Duration) : BuildOutcome
@@ -66,6 +79,8 @@ class BuildPipeline(
     private val compiler: KotlinCompiler,
     private val dexer: Dexer,
     private val javaCompiler: JavaCompiler = JavaCompiler(),
+    /** Whether edits may go into the running app. Not in a development build, which restarts. */
+    liveEdits: Boolean = false,
 ) {
     private val classesDir: Path = project.workDir.resolve("classes")
     private val partialDir: Path = project.workDir.resolve("classes-partial")
@@ -78,7 +93,13 @@ class BuildPipeline(
 
     private val appDexer = AppDexer(dexer, project.workDir.resolve("dex"))
 
-    fun build(): BuildOutcome {
+    private val liveCode = if (liveEdits) LiveCode(dexer, appDexer, project.workDir.resolve("live")) else null
+    /** The last good build, and what it was made with. */
+    private var last: Bundle? = null
+    private var lastSurroundings = ""
+
+    /** [whole]: the whole app, not a patch for the one that runs. */
+    fun build(whole: Boolean = true): BuildOutcome {
         val start = TimeSource.Monotonic.markNow()
         fun fail(errors: List<Diagnostic>) = BuildOutcome.Failure(errors, start.elapsedNow())
 
@@ -100,7 +121,7 @@ class BuildPipeline(
         val libraryJars = dev?.let { it.compileJars + listOf(it.rClassJar) } ?: (runtime.libraryFiles(project.libraries::replaces) + project.libraries.compileJars)
         val classpath = rClasses + runtime.bootClasspathFiles + libraryJars
         val setup = sha256Hex(
-            (classpath.map { it.toString() } + compilerPlugins.map { it.toString() } + compiledResources?.rSignature.orEmpty())
+            (classpath.map { it.toString() } + compilerPlugins.map { it.toString() } + compiledResources?.rSignature.orEmpty() + (if (liveCode != null) "live edits 1" else ""))
                 .joinToString("\n").toByteArray(),
         )
         val javaFiles = project.javaSources()
@@ -131,20 +152,40 @@ class BuildPipeline(
 
         val dexStart = TimeSource.Monotonic.markNow()
         val minSdk = dev?.minSdk ?: runtime.minSdk
-        val code = when (val dexed = appDexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk, "$setup|$minSdk")) {
-            is Dexer.Result.Failure -> return fail(dexed.errors)
-            is Dexer.Result.Success -> dexed.files.map { Part(PartKind.Dex, it) }
-        }
         val libraryParts = when (val result = libraries.parts(project.libraries.runtimeJars, project.libraries::replaces)) {
             is LibraryDexer.Result.Failure -> return fail(result.errors.map { it.copy(message = "Library: ${it.message}") })
             is LibraryDexer.Result.Success -> result.parts
         }
+        val others = libraryParts + listOfNotNull(compiledResources?.let { Part(PartKind.Resources, it.table) })
+        val surroundings = (listOf(setup) + others.map { it.hash }).joinToString("\n")
+        val around = LiveCode.Surroundings(rClasses, runtime.bootClasspathFiles, libraryJars, minSdk, setup)
+        val before = last
+        val change = when {
+            liveCode == null || whole || before == null -> null
+            surroundings != lastSurroundings -> LiveCode.Result.NoPatch("the app's resources or libraries changed")
+            else -> liveCode.patch(classesDir, around)
+        }
+        val restarts = (change as? LiveCode.Result.NoPatch)?.reason
+        val bundle = when {
+            change is LiveCode.Result.Patch -> Bundle(change.dex.map { Part(PartKind.Dex, it) }, Bundle.Patch(before!!, change.entry))
+            change is LiveCode.Result.NoPatch && restarts == null -> before!!
+            else -> {
+                val dexed = liveCode?.whole(classesDir, around)?.dex
+                    ?: appDexer.dex(listOf(classesDir) + rClasses, runtime.bootClasspathFiles, libraryJars, minSdk, "$setup|$minSdk")
+                when (dexed) {
+                    is Dexer.Result.Failure -> return fail(dexed.errors).also { last = null }
+                    is Dexer.Result.Success -> Bundle(dexed.files.map { Part(PartKind.Dex, it) } + others)
+                }
+            }
+        }
+        last = bundle
+        lastSurroundings = surroundings
         val dexTime = dexStart.elapsedNow()
 
         incremental.commit(sources, setup)
         java.write(javaRecord)
-        val parts = code + libraryParts + listOfNotNull(compiledResources?.let { Part(PartKind.Resources, it.table) })
-        return BuildOutcome.Success(Bundle(parts), description, resourceTime, compileTime, dexTime, warnings, start.elapsedNow())
+        val notes = (change as? LiveCode.Result.Patch)?.notes.orEmpty()
+        return BuildOutcome.Success(bundle, description, resourceTime, compileTime, dexTime, warnings, start.elapsedNow(), notes, restarts)
     }
 
     private sealed interface Compiled {
@@ -170,7 +211,7 @@ class BuildPipeline(
 
     @OptIn(ExperimentalPathApi::class)
     private fun compile(plan: IncrementalPlan.Plan, all: List<Path>, java: List<Path>, classpath: List<Path>): Compiled {
-        val options = KotlinCompiler.Options(classpath = classpath, moduleName = MODULE_NAME, jvmTarget = "17", plugins = compilerPlugins, kotlinVersion = project.kotlinVersion)
+        val options = KotlinCompiler.Options(classpath = classpath, moduleName = MODULE_NAME, jvmTarget = "17", plugins = compilerPlugins, kotlinVersion = project.kotlinVersion, liveEdits = liveCode != null)
         return when (plan) {
             IncrementalPlan.Plan.UpToDate -> Compiled.Done(UP_TO_DATE, 0)
             is IncrementalPlan.Plan.Full -> {

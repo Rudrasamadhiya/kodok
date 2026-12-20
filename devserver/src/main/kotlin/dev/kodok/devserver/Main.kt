@@ -40,7 +40,7 @@ import kotlin.io.path.toPath
 import kotlin.system.exitProcess
 
 private val USAGE = """
-    |Usage: kodok start [project folder] [--port <port>] [--dev-client] [--refresh] [--no-qr]
+    |Usage: kodok start [project folder] [--port <port>] [--dev-client] [--refresh] [--full-reload] [--no-qr]
     |       kodok build <development|preview|production> [project folder] [--no-share]
     |       kodok mcp [--port <port>]
     |       kodok setup
@@ -51,6 +51,7 @@ private val USAGE = """
     |         The project is read from its own Gradle build; nothing is installed on the phone.
     |         With --dev-client it serves the app's development build instead (see kodok build development).
     |         What Gradle said is reused while no build file changes; --refresh asks Gradle again.
+    |         Edits go into the running app; --full-reload starts the app again on every save.
     |         --no-qr leaves the QR code out of the banner.
     |  build  Builds an installable app with the project's own Gradle, into .kodok/dist:
     |           development  your app plus Kodok's dev client, for native code, Hilt and Firebase
@@ -163,7 +164,7 @@ private fun start(folder: Path, port: Int, options: Options) {
             require(!devClient) { "--dev-client needs a Gradle project; ${Project.FILE_NAME} projects run in the Kodok app" }
             Project.load(folder)
         }
-        BuildTarget(project, pipeline(project, runtime))
+        BuildTarget(project, pipeline(project, runtime, liveEdits = !options.fullReload && project.devClient == null))
     } catch (e: IllegalArgumentException) {
         fail(e.message.orEmpty())
     }
@@ -175,19 +176,19 @@ private fun start(folder: Path, port: Int, options: Options) {
     val forDevelopmentBuild = devBuilds?.let {
         {
             val project = discover(folder, runtime, devClient = true, refresh = false)
-            BuildTarget(project, pipeline(project, runtime))
+            BuildTarget(project, pipeline(project, runtime, liveEdits = false))
         }
     }
     DevServer(primary, runtime, port, devBuilds, forDevelopmentBuild).run()
 }
 
 /** How [project] is built; throws IllegalArgumentException when it needs what Kodok lacks. */
-private fun pipeline(project: Project, runtime: RuntimeManifest): BuildPipeline {
+private fun pipeline(project: Project, runtime: RuntimeManifest, liveEdits: Boolean): BuildPipeline {
     val plugins = CompilerPlugins.locate()
     val pluginJars = project.kotlinPlugins.map { name ->
         requireNotNull(plugins.forName(name)) { "The project uses the Kotlin $name compiler plugin, which Kodok does not have" }
     }
-    return BuildPipeline(project, runtime, pluginJars, ResourceCompiler(runtime, project.workDir.resolve("res")), KotlinCompiler(), Dexer())
+    return BuildPipeline(project, runtime, pluginJars, ResourceCompiler(runtime, project.workDir.resolve("res")), KotlinCompiler(), Dexer(), liveEdits = liveEdits)
 }
 
 /** The manifest of what the Kodok app carries: Gradle's run task names one, an installed dev server has its own. */
@@ -282,6 +283,7 @@ private data class Options(
     val share: Boolean = true,
     val refresh: Boolean = false,
     val qr: Boolean = true,
+    val fullReload: Boolean = false,
 ) {
     companion object {
         fun parse(args: Array<String>): Options {
@@ -302,6 +304,7 @@ private data class Options(
             var share = true
             var refresh = false
             var qr = true
+            var fullReload = false
             val iterator = rest.iterator()
             while (iterator.hasNext()) {
                 when (val arg = iterator.next()) {
@@ -314,6 +317,10 @@ private data class Options(
                     "--refresh" -> {
                         require(command == Command.Start) { "--refresh goes with kodok start" }
                         refresh = true
+                    }
+                    "--full-reload" -> {
+                        require(command == Command.Start) { "--full-reload goes with kodok start" }
+                        fullReload = true
                     }
                     "--no-qr" -> {
                         require(command == Command.Start) { "--no-qr goes with kodok start" }
@@ -329,7 +336,7 @@ private data class Options(
                     }
                 }
             }
-            return Options(command, folder, port, devClient, profile, share, refresh, qr)
+            return Options(command, folder, port, devClient, profile, share, refresh, qr, fullReload)
         }
     }
 }

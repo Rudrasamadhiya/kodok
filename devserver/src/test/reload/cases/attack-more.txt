@@ -1,0 +1,144 @@
+## attack: ViewModel starts to override onCleared
+=== 1 expect 0
+import androidx.lifecycle.*
+class Vm : ViewModel() { var out = 0 }
+class Case { val s = ViewModelStore(); val vm = Vm().also { s.put("v", it) }; fun run(): Any = vm.out }
+=== 2 expect 9
+import androidx.lifecycle.*
+class Vm : ViewModel() { var out = 0; override fun onCleared() { out = 9; super.onCleared() } }
+class Case { val s = ViewModelStore(); val vm = Vm().also { s.put("v", it) }; fun run(): Any { s.clear(); return vm.out } }
+
+## attack: library class with constructor arguments as a parent, override added
+=== 1 expect x
+class E(m: String) : Exception(m)
+class Case { val e = E("x"); fun run(): Any = e.message!! }
+=== 2 expect x E
+class E(m: String) : Exception(m) { override fun toString() = "E" }
+class Case { val e = E("x"); fun run(): Any = e.message!! + " " + e }
+
+## attack: thread and task subclasses
+=== 1 expect 1
+class T : Thread() { var n = 1 }
+class Case { val t = T(); fun run(): Any = t.n }
+=== 2 expect 5
+class T : Thread() { var n = 1; override fun run() { n = 5 } }
+class Case { val t = T(); fun run(): Any { t.start(); t.join(); return t.n } }
+
+## attack: kept comparator inside a TreeMap, kept iterator, kept lazy
+=== 1 expect [1, 3, 2]
+class Case { val m = java.util.TreeMap<Int, Int>(compareBy { if (it == 2) 9 else it }).apply { put(1, 1); put(2, 2); put(3, 3) }; val lz = lazy { "old" }; fun run(): Any = m.keys.toList() }
+=== 2 expect 2 new
+class Case { val m = java.util.TreeMap<Int, Int>(compareBy { if (it == 2) 9 else it }).apply { put(1, 1); put(2, 2); put(3, 3) }; val lz = lazy { "new" }; fun run(): Any = "${m[2]} ${lz.value}" }
+
+## attack: flow operators of every kind, under way
+=== 1 expect 1|1|1|1
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+@OptIn(ExperimentalCoroutinesApi::class)
+class Vm { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val r = Array<Any?>(4) { null }
+  init { n.filter { it > 0 }.onEach { r[0] = it }.launchIn(s); n.transform { emit(it) }.onEach { r[1] = it }.launchIn(s); n.flatMapLatest { flowOf(it) }.onEach { r[2] = it }.launchIn(s); n.scan(0) { _, b -> b }.drop(1).onEach { r[3] = it }.launchIn(s) } }
+class Case { val vm = Vm(); fun run(): Any = vm.r.joinToString("|") }
+=== 2 expect a2|22|222|3
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+@OptIn(ExperimentalCoroutinesApi::class)
+class Vm { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val r = Array<Any?>(4) { null }
+  init { n.filter { it > 0 }.onEach { r[0] = "a$it" }.launchIn(s); n.transform { emit(it * 11) }.onEach { r[1] = it }.launchIn(s); n.flatMapLatest { flowOf(it * 111) }.onEach { r[2] = it }.launchIn(s); n.scan(0) { a, b -> a + b }.drop(1).onEach { r[3] = it }.launchIn(s) } }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 2; return vm.r.joinToString("|") } }
+=== 3 expect b3|36|333|6
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+@OptIn(ExperimentalCoroutinesApi::class)
+class Vm { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val r = Array<Any?>(4) { null }
+  init { n.filter { it > 0 }.onEach { r[0] = "b$it" }.launchIn(s); n.transform { emit(it * 12) }.onEach { r[1] = it }.launchIn(s); n.flatMapLatest { flowOf(it * 111) }.onEach { r[2] = it }.launchIn(s); n.scan(0) { a, b -> a + b }.drop(1).onEach { r[3] = it }.launchIn(s) } }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 3; return vm.r.joinToString("|") } }
+
+## attack: a map added above a running one is not taken for it
+=== 1 expect a1
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val a = n.map { "a$it" }.stateIn(s, SharingStarted.Eagerly, "") }
+class Case { val vm = Vm(); fun run(): Any = vm.a.value }
+=== 2 expect a2 z2
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); val z = n.map { "z$it" }.stateIn(s, SharingStarted.Eagerly, ""); val a = n.map { "a$it" }.stateIn(s, SharingStarted.Eagerly, "") }
+class Case { val vm = Vm(); fun run(): Any { vm.n.value = 2; return vm.a.value + " " + vm.z.value } }
+
+## attack: block that starts to use what it did not capture
+=== 1 expect 1
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm(k: Int) { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); var add = 100; var out = 0; init { n.onEach { out = it }.launchIn(s) } }
+class Case { val vm = Vm(5); fun run(): Any = vm.out }
+=== 2 expect 2
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm(k: Int) { val s = CoroutineScope(Dispatchers.Unconfined); val n = MutableStateFlow(1); var add = 100; var out = 0; init { n.onEach { out = it + k }.launchIn(s) } }
+class Case { val vm = Vm(5); fun run(): Any { vm.n.value = 2; return vm.out } }
+
+## attack: ten edits in a row to one family
+=== 1 expect 1
+open class P { open fun f(x: Int) = x }
+class A : P()
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 2 expect 2
+open class P { open fun f(x: Int) = x * 2 }
+class A : P()
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 3 expect 12
+open class P { open fun f(x: Int) = x * 2 }
+class A : P() { override fun f(x: Int) = super.f(x) + 10 }
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 4 expect 13
+open class P { open fun f(x: Int) = x * 3 }
+class A : P() { override fun f(x: Int) = super.f(x) + 10 }
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 5 expect 3
+open class P { open fun f(x: Int) = x * 3 }
+class A : P()
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 6 expect 24
+open class P { open fun f(x: Int) = x * 3 + g(); protected open fun g() = 0 }
+class A : P() { var k = 20; override fun g() = ++k }
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 7 expect 125
+open class P { open fun f(x: Int) = x * 3 + g(); protected open fun g() = 0 }
+class A : P() { var k = 20; override fun g() = ++k + 100 }
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+=== 8 expect 1
+open class P { open fun f(x: Int) = x }
+class A : P()
+class Case { val a: P = A(); val cb: (Int) -> Int = a::f; fun run(): Any = cb(1) }
+
+## attack: child deleted, its parent edited, object of the child alive
+=== 1 expect [a:p, p]
+open class P { open fun f() = "p" }
+class A : P() { override fun f() = "a:" + super.f() }
+class Case { val l: List<P> = listOf(A(), P()); fun run(): Any = l.map { it.f() } }
+=== 2 expect [a:Q+, Q+]
+open class P { open fun f() = "Q" + tail(); private fun tail() = "+" }
+class Case { val l: List<P> = listOf(P()); fun run(): Any = l.map { it.f() } }
+
+## attack: class made abstract, children of it stay
+=== 1 expect b
+open class P { open fun f() = "p" }
+class B : P() { override fun f() = "b" }
+class Case { val l: P = B(); fun run(): Any = l.f() }
+=== 2 expect B g
+abstract class P { abstract fun f(): String; fun g() = "g" }
+class B : P() { override fun f() = "B" }
+class Case { val l: P = B(); fun run(): Any = l.f() + " " + l.g() }
+
+## attack: file facade: private top level state, functions moved between files' classes
+=== 1 expect 1
+private var hits = 0
+fun hit() = ++hits
+class Case { fun run(): Any = hit() }
+=== 2 expect 2 [2]
+private var hits = 0
+private val seen = ArrayList<Int>()
+fun hit(): Int { hits++; seen += hits; return hits }
+class Case { fun run(): Any = "${hit()} $seen" }
+
+## attack: inline reified and generic constraint changes
+=== 1 expect 1
+inline fun <reified T> List<Any>.only() = filterIsInstance<T>()
+class Case { val l = listOf<Any>(1, "a", 2L); fun run(): Any = l.only<Int>().size }
+=== 2 expect [a] [2] 3
+inline fun <reified T> List<Any>.only(n: Int = 9) = filterIsInstance<T>().take(n)
+fun <T : Comparable<T>> big(a: T, b: T) = if (a > b) a else b
+class Case { val l = listOf<Any>(1, "a", 2L); fun run(): Any = "${l.only<String>()} ${l.only<Long>(1)} ${big(3, 2)}" }

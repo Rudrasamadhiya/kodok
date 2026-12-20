@@ -36,6 +36,12 @@ class AppSavedState private constructor(private var saved: Map<String, List<Any?
         saved = runCatching { registry?.performSave() }.getOrNull() ?: return
     }
 
+    /** Keeps what is on the screen now, for an app that crashed: its screens go, and would take their values along. */
+    fun detach() {
+        save()
+        registry = null
+    }
+
     /**
      * The state for the next build, whose classes [loader] loads. Both builds have classes by the same names that
      * are not the same classes, so everything is written out and read back as the new build's, as Android

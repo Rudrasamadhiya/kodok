@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import dev.kodok.api.KodokEntry
 import dev.kodok.protocol.Diagnostic
+import dev.kodok.shell.bundle.AppPatcher
 import dev.kodok.shell.bundle.AppResources
 import dev.kodok.shell.bundle.AppSavedState
 import dev.kodok.shell.bundle.AppViewModels
@@ -37,13 +38,34 @@ sealed interface Link {
  * one before; Reload makes a new one that starts over. ViewModels are always new.
  */
 class RunningApp(
-    val bundleId: String,
+    bundleId: String,
     val entry: KodokEntry,
     /** Null when the app has no resources. */
     val resources: AppResources?,
     val viewModels: AppViewModels,
     val savedState: AppSavedState,
 ) {
+    /** The build it runs. [patch] moves it on. */
+    @Volatile
+    var bundleId: String = bundleId
+        private set
+
+    private val patcher = AppPatcher(entry.javaClass.classLoader!!)
+    private var patchedAt: Long? = null
+
+    /** Whether edits were put into it while it ran. */
+    val isPatched: Boolean get() = patchedAt != null
+
+    /** Whether the last of them has only just gone in. */
+    val justPatched: Boolean get() = patchedAt?.let { SystemClock.elapsedRealtime() - it < PATCH_MILLIS } == true
+
+    /** Puts an edit into it, which makes it build [id]. When this throws, the app has to be loaded again. */
+    fun patch(id: String, entry: String, dex: List<ByteArray>) {
+        patchedAt = SystemClock.elapsedRealtime()
+        patcher.apply(entry, dex)
+        bundleId = id
+    }
+
     /** Whether this instance started from another's state, which its changed code may not expect. */
     val restored: Boolean = !savedState.isEmpty
 
@@ -92,6 +114,7 @@ class RunningApp(
 
     private companion object {
         const val START_MILLIS = 4_000L
+        const val PATCH_MILLIS = 10_000L
     }
 }
 

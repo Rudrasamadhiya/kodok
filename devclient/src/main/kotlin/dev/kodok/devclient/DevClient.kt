@@ -185,7 +185,7 @@ internal class DevClient(
                     if (!launcherShown) shownActivity.get()?.takeUnless { it is DevLauncherActivity }?.let(::openLauncher)
                 }
             }
-            DevServerConnection(httpClient, server, hello).events().collect { event ->
+            DevServerConnection(httpClient, server, { hello }).events().collect { event ->
                 when (event) {
                     is ConnectionEvent.Opened -> send = event.send
                     is ConnectionEvent.Lost -> send = null
@@ -217,6 +217,7 @@ internal class DevClient(
             is ServerMessage.AgentRequest -> send?.invoke(
                 ClientMessage.AgentReply(message.id, AgentResult("The MCP tools work in the Kodok app; development builds do not answer them yet.", failed = true)),
             )
+            is ServerMessage.Patch -> Unit // never sent to a development build
             ServerMessage.Building, is ServerMessage.Welcome -> Unit
         }
     }

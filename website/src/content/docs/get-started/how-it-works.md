@@ -44,7 +44,11 @@ Each library your app uses is sorted, the way Expo Go separates JavaScript from 
 Only what changed is compiled. A file whose declarations stay the same is compiled alone; changed
 declarations also compile the files that use them. Java files are compiled again with `javac` whenever
 any code changed, since they may use any Kotlin class. The phone downloads only new parts, named by their
-SHA-256, and restarts your app's composition on the new code.
+SHA-256.
+
+The new code goes into the running app: its objects stay, and their methods change. For that, each method Kodok sends
+first looks whether there is a newer version of it. An edit this can't do loads the whole app again. See
+[State and ViewModels](/kodok/develop/state/).
 
 ## Finding each other
 

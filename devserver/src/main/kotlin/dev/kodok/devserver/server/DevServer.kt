@@ -64,6 +64,7 @@ import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 import kotlin.time.Duration
@@ -102,6 +103,12 @@ class DevServer(
     private val targets = CopyOnWriteArrayList(listOf(primary))
     /** The targets the next build round builds. */
     private val dirty = ConcurrentHashMap.newKeySet<BuildTarget>()
+    /** The targets whose next build has to be the whole app: a phone has nothing to put a patch onto. */
+    private val needWhole = ConcurrentHashMap.newKeySet<BuildTarget>()
+    /** Whether a phone that takes patches has connected, and how many are connected that don't. */
+    @Volatile
+    private var patching = false
+    private val withoutPatches = AtomicInteger()
     private var developmentTarget: Deferred<BuildTarget?>? = null
     /** Development builds connected now: `s` in the terminal saves the running version on them. */
     private val developmentBuilds = AtomicInteger()
@@ -238,7 +245,7 @@ class DevServer(
         target.state.value = BuildState.Building
         Console.progress(if (target == primary) "Building…" else "Building for the development build…")
         val outcome = try {
-            target.pipeline.build()
+            target.pipeline.build(whole = needWhole.remove(target) || !patching || withoutPatches.get() > 0)
         } catch (e: IOException) {
             // A file gone mid-build (deleted, or another program's): this build fails, the next save builds again.
             BuildOutcome.Failure(listOf(Diagnostic("Could not read ${e.message}: ${e.javaClass.simpleName}")), Duration.ZERO)
@@ -255,8 +262,11 @@ class DevServer(
                     (if (target == primary) "" else "Development build: ") + "Built in ${shortTime(outcome.total)}" +
                         (slowest?.let { (step, time) -> " ($step ${shortTime(time)})" } ?: "") +
                         " · ${outcome.compiled}" +
+                        (if (outcome.bundle.patch != null) " · into the running app" else "") +
                         if (outcome.warnings > 0) " · ${outcome.warnings} warning${if (outcome.warnings == 1) "" else "s"}" else "",
                 )
+                outcome.restarts?.let { Console.info("The app starts again: $it") }
+                outcome.notes.forEach(Console::info)
                 BuildState.Ready(outcome.bundle, outcome.total, target.project.libraries.ownPackages)
             }
             is BuildOutcome.Failure -> {
@@ -270,6 +280,12 @@ class DevServer(
                 BuildState.Failed(outcome.errors)
             }
         }
+    }
+
+    private fun buildWhole(target: BuildTarget) {
+        needWhole.add(target)
+        dirty.add(target)
+        buildRequests.trySend(Unit)
     }
 
     private suspend fun DefaultWebSocketServerSession.serve() {
@@ -289,8 +305,16 @@ class DevServer(
             send(ServerMessage.Building)
             developmentTarget() ?: return close(CloseReason(CloseReason.Codes.NORMAL, "Can't build for the development build"))
         }
-        val pushes = launch { target.state.collect { send(it.message) } }
         val isDevelopmentBuild = hello.runtimeId.startsWith(DEV_CLIENT_RUNTIME_PREFIX)
+        val onlyWhole = !hello.takesPatches && !isDevelopmentBuild // a development build's code is never patched
+        if (onlyWhole) withoutPatches.incrementAndGet() else if (hello.takesPatches) patching = true
+        val running = AtomicReference(hello.running)
+        suspend fun push(state: BuildState) {
+            val messages = state.messagesFor(running.get()) ?: return buildWhole(target)
+            messages.forEach { send(it) }
+            if (state is BuildState.Ready) running.set(state.bundle.id)
+        }
+        val pushes = launch { target.state.collect { push(it) } }
         val saves = if (!isDevelopmentBuild) null else {
             developmentBuilds.incrementAndGet()
             launch { saveRequests.collect { send(ServerMessage.SaveVersion) } }
@@ -303,6 +327,10 @@ class DevServer(
                         Console.error("${hello.device}: the app crashed")
                         Console.raw(message.stackTrace.prependIndent("    "))
                     }
+                    ClientMessage.NeedWhole -> {
+                        running.set(null)
+                        (target.state.value as? BuildState.Ready)?.let { push(it) } // a build under way sees that nothing runs
+                    }
                     is ClientMessage.AgentReply -> agent.replied(message)
                     is ClientMessage.Hello -> Unit // only meaningful as the first message
                 }
@@ -310,6 +338,7 @@ class DevServer(
         } finally {
             agent.disconnected(phone)
             pushes.cancel()
+            if (onlyWhole) withoutPatches.decrementAndGet()
             if (saves != null) {
                 saves.cancel()
                 developmentBuilds.decrementAndGet()
@@ -380,7 +409,7 @@ class DevServer(
         build = when (val current = primary.state.value) {
             BuildState.Building -> "building"
             is BuildState.Ready -> "ready"
-            is BuildState.Failed -> "failed:\n" + current.message.diagnostics.joinToString("\n")
+            is BuildState.Failed -> "failed:\n" + current.errors.joinToString("\n")
         },
     )
 

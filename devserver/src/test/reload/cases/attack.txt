@@ -1,0 +1,327 @@
+## remembered type parameter on a class
+=== 1 expect 1
+class Box<T>(var v: T)
+class Vm { var b = Box(1) }
+class Case { val vm = Vm(); fun run(): Any = vm.b.v }
+=== 2 expect x!
+class Box<T>(var v: T) { fun shout() = "$v!" }
+class Vm { var b = Box("x") }
+class Case { val vm = Vm(); fun run(): Any = vm.b.shout() }
+
+## list of models becomes list of pairs, flow made from it
+=== 1 expect 2
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Row(val n: Int)
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); private val _rows = MutableStateFlow(listOf(Row(1), Row(2))); val sum: StateFlow<Int> = _rows.map { l -> l.maxOf { it.n } }.stateIn(scope, SharingStarted.Eagerly, 0) }
+class Case { val vm = Vm(); fun run(): Any = vm.sum.value }
+=== 2 expect b
+import kotlinx.coroutines.*; import kotlinx.coroutines.flow.*
+class Vm { val scope = CoroutineScope(Dispatchers.Unconfined); private val _rows = MutableStateFlow(listOf("a" to 1, "b" to 2)); val sum: StateFlow<String> = _rows.map { l -> l.maxOf { it.first } }.stateIn(scope, SharingStarted.Eagerly, "") }
+class Case { val vm = Vm(); fun run(): Any = vm.sum.value }
+
+## function type in a field changes
+=== 1 expect 2
+class Vm { var cb: (Int) -> Int = { it + 1 } }
+class Case { val vm = Vm(); fun run(): Any = vm.cb(1) }
+=== 2 expect ab
+class Vm { var cb: (String) -> String = { it + "b" } }
+class Case { val vm = Vm(); fun run(): Any = vm.cb("a") }
+
+## two edits in a row override at every level, then all taken back
+=== 1 expect a a a a
+open class A { open fun f() = "a" }
+open class B : A()
+open class C : B()
+open class D : C()
+class Case { val l = listOf(A(), B(), C(), D()); fun run(): Any = l.joinToString(" ") { it.f() } }
+=== 2 expect a a cba dcba
+open class A { open fun f() = "a" }
+open class B : A() { protected fun x() = "b" + super.f() }
+open class C : B() { override fun f() = "c" + x() }
+open class D : C() { override fun f() = "d" + super.f() }
+class Case { val l = listOf(A(), B(), C(), D()); fun run(): Any = l.joinToString(" ") { it.f() } }
+=== 3 expect a ba cba dcba
+open class A { open fun f() = "a" }
+open class B : A() { override fun f() = "b" + super.f() }
+open class C : B() { override fun f() = "c" + super.f() }
+open class D : C() { override fun f() = "d" + super.f() }
+class Case { val l = listOf(A(), B(), C(), D()); fun run(): Any = l.joinToString(" ") { it.f() } }
+=== 4 expect a a a a
+open class A { open fun f() = "a" }
+open class B : A()
+open class C : B()
+open class D : C()
+class Case { val l = listOf(A(), B(), C(), D()); fun run(): Any = l.joinToString(" ") { it.f() } }
+
+## override added below a real one that calls super
+=== 1 expect ba ba
+open class A { open fun f() = "a" }
+open class B : A() { override fun f() = "b" + super.f() }
+class C : B()
+class Case { val b = B(); val c = C(); fun run(): Any = b.f() + " " + c.f() }
+=== 2 expect bA cbA
+open class A { open fun f() = "A" }
+open class B : A() { override fun f() = "b" + super.f() }
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val b = B(); val c = C(); fun run(): Any = b.f() + " " + c.f() }
+
+## kept callback calls super of a method overridden later
+=== 1 expect p
+open class P { open fun f() = "p" }
+open class A : P() { val cb: () -> String = { super.f() } }
+class Case { val a = A(); fun run(): Any = a.cb() }
+=== 2 expect P a:P
+open class P { open fun f() = "P" }
+open class A : P() { override fun f() = "a:" + super.f(); val cb: () -> String = { super.f() } }
+class Case { val a = A(); fun run(): Any = a.cb() + " " + a.f() }
+=== 3 expect PP A:PP
+open class P { open fun f() = "PP" }
+open class A : P() { override fun f() = "A:" + super.f(); val cb: () -> String = { super.f() } }
+class Case { val a = A(); fun run(): Any = a.cb() + " " + a.f() }
+
+## late override of a suspend function, under way during the next edit
+=== 1 expect []
+import kotlinx.coroutines.*
+open class P { val gate = CompletableDeferred<Int>(); val out = arrayListOf<String>(); open suspend fun f() { out += "p" + gate.await() } }
+class A : P()
+class Case { val a = A(); val s = CoroutineScope(Dispatchers.Unconfined); fun run(): Any = a.out }
+=== 2 expect []
+import kotlinx.coroutines.*
+open class P { val gate = CompletableDeferred<Int>(); val out = arrayListOf<String>(); open suspend fun f() { out += "p" + gate.await() } }
+class A : P() { override suspend fun f() { val x = gate.await(); out += "a$x"; super.f(); out += "end" } }
+class Case { val a = A(); val s = CoroutineScope(Dispatchers.Unconfined); fun run(): Any { s.launch { a.f() }; return a.out } }
+=== 3 expect [a5, p5, end, b5]
+import kotlinx.coroutines.*
+open class P { val gate = CompletableDeferred<Int>(); val out = arrayListOf<String>(); open suspend fun f() { out += "p" + gate.await() } }
+class A : P() { override suspend fun f() { val x = gate.await(); out += "b$x" } }
+class Case { val a = A(); val s = CoroutineScope(Dispatchers.Unconfined); fun run(): Any { a.gate.complete(5); s.launch { a.f() }; return a.out } }
+
+## generic parent: override with a narrower result
+=== 1 expect x
+open class P<T> { open fun make(): Any = "x"; open fun take(t: T) = "p$t" }
+class A : P<Int>()
+class Case { val a: P<Int> = A(); fun run(): Any = a.make() }
+=== 2 expect 7 a8
+open class P<T> { open fun make(): Any = "x"; open fun take(t: T) = "p$t" }
+class A : P<Int>() { override fun make(): Int = 7; override fun take(t: Int) = "a" + (t + 1) }
+class Case { val a: P<Int> = A(); fun run(): Any = "${a.make()} ${a.take(7)}" }
+
+## getter overridden later
+=== 1 expect 1 1
+open class P { open val n = 1; fun show() = n }
+class A : P()
+class Case { val a = A(); fun run(): Any = "${a.show()} ${a.n}" }
+=== 2 expect 2 2
+open class P { open val n = 1; fun show() = n }
+class A : P() { override val n get() = super.n + 1 }
+class Case { val a = A(); fun run(): Any = "${a.show()} ${a.n}" }
+=== 3 expect 30 30
+open class P { open val n = 1; fun show() = n }
+class A : P() { override val n = 30 }
+class Case { val a = A(); fun run(): Any = "${a.show()} ${a.n}" }
+
+## toString, equals and hashCode added to a plain class in a set
+=== 1 expect 2
+class K(val id: Int)
+class Case { val k = K(1); val l = listOf(k, K(1)); fun run(): Any = l.distinct().size }
+=== 2 expect 1 [k1]
+class K(val id: Int) { override fun equals(other: Any?) = other is K && other.id == id; override fun hashCode() = id; override fun toString() = "k$id" }
+class Case { val k = K(1); val l = listOf(k, K(1)); fun run(): Any = "${l.distinct().size} ${l.distinct()}" }
+
+## interface: two parents, super of each
+=== 1 expect ab
+interface I { fun f() = "a" }
+interface J { fun f() = "b" }
+class X : I, J { override fun f() = super<I>.f() + super<J>.f() }
+class Case { val x = X(); fun run(): Any = x.f() }
+=== 2 expect Ab-
+interface I { fun f() = "A" }
+interface J { fun f() = "b" }
+class X : I, J { override fun f() = super<I>.f() + super<J>.f() + "-" }
+class Case { val x = X(); fun run(): Any = x.f() }
+=== 3 expect bC
+interface I { fun f() = "A" }
+interface J { fun f() = "b"; fun g() = "C" }
+class X : I, J { override fun f() = super<J>.f() + super.g() }
+class Case { val x = X(); fun run(): Any = x.f() }
+
+## interface below an interface overrides later
+=== 1 expect i
+interface I { fun f() = "i" }
+interface J : I
+class X : J
+class Case { val x: I = X(); fun run(): Any = x.f() }
+=== 2 expect ji
+interface I { fun f() = "i" }
+interface J : I { override fun f() = "j" + super.f() }
+class X : J
+class Case { val x: I = X(); fun run(): Any = x.f() }
+=== 3 expect xji
+interface I { fun f() = "i" }
+interface J : I { override fun f() = "j" + super.f() }
+class X : J { override fun f() = "x" + super.f() }
+class Case { val x: I = X(); fun run(): Any = x.f() }
+
+## lateinit, by lazy and observable fields added and edited
+=== 1 expect 0
+import kotlin.properties.Delegates
+class Vm { var log = "" }
+class Case { val vm = Vm(); fun run(): Any = 0 }
+=== 2 expect 5 L [1>2] false
+import kotlin.properties.Delegates
+class Vm { var log = ""; val lz by lazy { log += "L"; 5 }; var ob by Delegates.observable(1) { _, a, b -> log += "[$a>$b]" }; lateinit var li: String; fun has() = ::li.isInitialized }
+class Case { val vm = Vm(); fun run(): Any { val a = vm.lz; vm.lz; val l = vm.log; vm.log = ""; vm.ob = 2; return "$a $l ${vm.log} ${vm.has()}" } }
+=== 3 expect 5 x [1>2]2
+import kotlin.properties.Delegates
+class Vm { var log = ""; val lz by lazy { log += "M"; 6 }; var ob by Delegates.observable(1) { _, a, b -> log += "{$a>$b}" }; lateinit var li: String; fun has() = ::li.isInitialized }
+class Case { val vm = Vm(); fun run(): Any { vm.li = "x"; return "${vm.lz} ${vm.li} ${vm.log}${vm.ob}" } }
+
+## recursion and local functions while edited
+=== 1 expect 120
+class Case { fun fact(n: Int): Int = if (n < 2) 1 else n * fact(n - 1); fun run(): Any = fact(5) }
+=== 2 expect 15 13
+class Case { fun fact(n: Int): Int = if (n < 2) 1 else n + fact(n - 1); fun run(): Any { fun fib(n: Int): Int { return if (2 > n) n else fib(n - 1) + fib(n - 2) }
+ return "${fact(5)} ${fib(7)}" } }
+=== 3 expect 15 21
+class Case { fun fact(n: Int): Int = if (n < 2) 1 else n + fact(n - 1); fun run(): Any { var c = 0; fun fib(n: Int): Int { c++; return if (2 > n) n else fib(n - 1) + fib(n - 2) }
+ return "${fact(5)} ${fib(8)}" } }
+
+## exceptions: thrown in new code, caught in old, finally kept
+=== 1 expect 1
+class Bad(m: String) : Exception(m)
+class S { fun f(): Int = 1 }
+class Case { val s = S(); var fin = 0; fun run(): Any = try { s.f() } catch (e: Bad) { "bad " + e.message } finally { fin++ } }
+=== 2 expect bad x
+class Bad(m: String) : Exception(m)
+class S { fun f(): Int = throw Bad("x") }
+class Case { val s = S(); var fin = 0; fun run(): Any = try { s.f() } catch (e: Bad) { "bad " + e.message } finally { fin++ } }
+=== 3 expect worse y 3
+class Bad(m: String) : Exception(m)
+class Worse(val n: Int) : RuntimeException("y")
+class S { fun f(): Int = throw Worse(3) }
+class Case { val s = S(); var fin = 0; fun run(): Any = try { s.f() } catch (e: Worse) { "worse " + e.message + " " + e.n } finally { fin++ } }
+
+## private constructor, factory, companion with state and an interface
+=== 1 expect 1
+class A private constructor(val n: Int) { companion object { var made = 0; fun of(n: Int): A { made++; return A(n) } } }
+class Case { val a = A.of(1); fun run(): Any = a.n }
+=== 2 expect 1 5x 2 c
+interface F { fun c(): String }
+class A private constructor(val n: Int, val s: String = "x") { companion object { var made = 0; private val pool = arrayListOf<A>(); fun of(n: Int): A { made++; return A(n, "x").also { pool += it } }; fun c() = "c" } }
+class Case { val a = A.of(1); fun run(): Any { val b = A.of(5); return "${a.n} ${b.n}${b.s} ${A.made} ${A.c()}" } }
+
+## extension, operator, infix and property extension on a kept child
+=== 1 expect 3
+open class V(val x: Int)
+class W(x: Int) : V(x)
+operator fun V.plus(o: V) = V(x + o.x)
+class Case { val a = W(1); val b = W(2); fun run(): Any = (a + b).x }
+=== 2 expect 30 6 true
+open class V(val x: Int)
+class W(x: Int) : V(x)
+operator fun V.plus(o: V) = V((x + o.x) * 10)
+operator fun W.get(i: Int) = x * i
+infix fun W.near(o: W) = o.x - x == 1
+val W.six get() = this[6]
+class Case { val a = W(1); val b = W(2); fun run(): Any = "${(a + b).x} ${a.six} ${a near b}" }
+
+## enum with bodies, methods and fields edited
+=== 1 expect 1 2
+enum class E(val n: Int) { A(1) { override fun f() = n }, B(2) { override fun f() = n }; abstract fun f(): Int }
+class Case { val e = E.A; fun run(): Any = "${e.f()} ${E.B.f()}" }
+=== 2 expect 10 2 n1
+enum class E(val n: Int) { A(1) { override fun f() = n * 10 }, B(2) { override fun f() = n }; abstract fun f(): Int; fun g() = "n$n" }
+class Case { val e = E.A; fun run(): Any = "${e.f()} ${E.B.f()} ${e.g()}" }
+
+## fun interface, method reference, constructor reference
+=== 1 expect 2
+fun interface Op { fun go(x: Int): Int }
+class H { fun inc(x: Int) = x + 1 }
+class Case { val h = H(); val op = Op(h::inc); fun run(): Any = op.go(1) }
+=== 2 expect 11 [m1, m2]
+fun interface Op { fun go(x: Int): Int }
+class H { fun inc(x: Int) = x + 10 }
+class M(val n: Int) { override fun toString() = "m$n" }
+class Case { val h = H(); val op = Op(h::inc); fun run(): Any = "${op.go(1)} ${listOf(1, 2).map(::M)}" }
+=== 3 expect 11 [m1z, m2z]
+fun interface Op { fun go(x: Int): Int }
+class H { fun inc(x: Int) = x + 10 }
+class M(val n: Int, val z: String = "z") { override fun toString() = "m$n$z" }
+class Case { val h = H(); val op = Op(h::inc); fun run(): Any = "${op.go(1)} ${listOf(1, 2).map { M(it) }}" }
+
+## nested data in data, copied and compared across edits
+=== 1 expect true
+data class In(val a: Int)
+data class Out(val i: In, val l: List<In> = listOf(i))
+class Case { val o = Out(In(1)); fun run(): Any = o == Out(In(1)) }
+=== 2 expect true Out(i=In(a=1, b=null), l=[In(a=1, b=null)]) Out(i=In(a=1, b=z), l=[In(a=1, b=null)])
+data class In(val a: Int, val b: String? = null)
+data class Out(val i: In, val l: List<In> = listOf(i))
+class Case { val o = Out(In(1)); fun run(): Any = "${o == Out(In(1))} $o ${o.copy(i = o.i.copy(b = "z"))}" }
+
+## synchronized, threads and a field added while another thread runs
+=== 1 expect ok
+class C { @Volatile var go = true; var n = 0; fun tick() { n++ }; val t = Thread { while (go) tick() }.apply { isDaemon = true; start() } }
+class Case { val c = C(); fun run(): Any = "ok" }
+=== 2 expect true
+class C { @Volatile var go = true; var n = 0; var m = 0; fun tick() { n++; m++ }; val t = Thread { while (go) tick() }.apply { isDaemon = true; start() } }
+class Case { val c = C(); fun run(): Any { val end = System.nanoTime() + 2_000_000_000L; while (c.m < 100 && System.nanoTime() < end) Thread.sleep(1); c.go = false; return c.m >= 100 } }
+
+## sequence under way
+=== 1 expect 1
+class Case { val it = sequence { var i = 1; while (true) { yield(i); i++ } }.iterator(); fun run(): Any = it.next() }
+=== 2 expect 2 10
+class Case { fun s() = sequence { var i = 1; while (true) { yield(i * 10); i++ } }; val it = s().iterator(); fun run(): Any = "${it.next()} ${s().first()}" }
+
+## kept object of an abstract anonymous class with state, edited
+=== 1 expect 1
+abstract class L { abstract fun on(): Int }
+class Case { val l = object : L() { var n = 0; override fun on() = ++n }; fun run(): Any = l.on() }
+=== 2 expect 2
+abstract class L { abstract fun on(): Int }
+class Case { val l: L = object : L() { var n = 0; override fun on(): Int { n += 10; return n } }; fun run(): Any = l.on() }
+
+## found by fuzzing: child starts to override and call super as the class between loses the method
+=== 1 expect ba ba
+open class A { open fun f() = "a" }
+open class B : A() { override fun f() = "b" + super.f() }
+class C : B()
+class Case { val l = listOf(B(), C()); fun run(): Any = l.joinToString(" ") { it.f() } }
+=== 2 expect a ca
+open class A { open fun f() = "a" }
+open class B : A()
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val l = listOf(B(), C()); fun run(): Any = l.joinToString(" ") { it.f() } }
+=== 3 expect bA cbA
+open class A { open fun f() = "A" }
+open class B : A() { override fun f() = "b" + super.f() }
+class C : B() { override fun f() = "c" + super.f() }
+class Case { val l = listOf(B(), C()); fun run(): Any = l.joinToString(" ") { it.f() } }
+
+## found by fuzzing: method gone from parent and child, the child's called super
+=== 1 expect ba
+open class A { open fun f() = "a" }
+class B : A() { override fun f() = "b" + super.f() }
+class Case { val b = B(); val cb: () -> String = { b.f() }; fun run(): Any = cb() }
+=== 2 expect none
+open class A
+class B : A()
+class Case { val b = B(); fun run(): Any = "none" }
+=== 3 expect b2
+open class A
+class B : A() { fun f() = "b2" }
+class Case { val b = B(); fun run(): Any = b.f() }
+
+## found by fuzzing: methods added by two edits to one class
+=== 1 expect 0
+open class A
+class Case { val a = A(); fun run(): Any = 0 }
+=== 2 expect x
+open class A { open fun x() = "x" }
+class Case { val a = A(); fun run(): Any = a.x() }
+=== 3 expect xy
+open class A { open fun x() = "x"; open fun y() = "y" }
+class Case { val a = A(); fun run(): Any = a.x() + a.y() }
+=== 4 expect XYz
+open class A { open fun x() = "X"; open fun y() = "Y"; open fun z() = "z" }
+class Case { val a = A(); fun run(): Any = a.x() + a.y() + a.z() }
