@@ -94,6 +94,8 @@ When your app needs more than the Kodok app can run, build it with your project'
 | <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-03-preview.svg"><img src="brand/readme/light/kodok-03-preview.svg" width="44" alt="Preview build"></picture><br>**Preview** | `kodok build preview` | The release APK, shared on your Wi-Fi with a QR code for testers. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-10-accelerator.svg"><img src="brand/readme/light/kodok-10-accelerator.svg" width="44" alt="Production build"></picture><br>**Production** | `kodok build production` | The release AAB for Google Play. |
 
+See [tested apps and reference timings](docs/tested-apps.md).
+
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/dark/kodok-02-default.svg"><img src="brand/readme/light/kodok-02-default.svg" width="34" align="absmiddle" alt=""></picture> How it works
 
 `kodok start` asks your project's Gradle what it is made of once, then watches it. On every save it compiles
